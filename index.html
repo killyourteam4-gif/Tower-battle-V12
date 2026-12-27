@@ -1,0 +1,2695 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>معركة الأبراج — لعبة استراتيجية 2.5D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #070b14; color: #f8fafc; }
+
+    /* Card rarity borders */
+    .card-rarity-common { border-color: #64748b; box-shadow: inset 0 0 0 1px rgba(148,163,184,0.25); }
+    .card-rarity-rare { border-color: #f59e0b; box-shadow: inset 0 0 0 1px rgba(251,191,36,0.35); }
+    .card-rarity-epic { border-color: #a855f7; box-shadow: inset 0 0 0 1px rgba(192,132,252,0.4); }
+
+    /* Unaffordable card dimming */
+    .card-unaffordable {
+      filter: grayscale(0.75) brightness(0.45);
+      opacity: 0.62;
+      transform: scale(0.97);
+    }
+    .card-selected {
+      transform: translateY(-5px) scale(1.03);
+      border-color: #fde047 !important;
+      box-shadow: 0 0 0 2px rgba(250,204,21,0.7), 0 10px 24px rgba(0,0,0,0.55);
+    }
+
+    /* Elixir bar fill */
+    .elixir-fill {
+      background: linear-gradient(90deg, #9333ea 0%, #d946ef 60%, #f0abfc 100%);
+      transition: width 0.08s linear;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Strict 3-screen visibility via data-screen */
+    body[data-screen="menu"] #battleFooter,
+    body[data-screen="menu"] #deckOverlay,
+    body[data-screen="menu"] #endOverlay,
+    body[data-screen="menu"] #arenaWrap { display: none !important; pointer-events: none; }
+
+    body[data-screen="deck"] #battleFooter,
+    body[data-screen="deck"] #startOverlay,
+    body[data-screen="deck"] #endOverlay,
+    body[data-screen="deck"] #arenaWrap { display: none !important; pointer-events: none; }
+
+    body[data-screen="battle"] #startOverlay,
+    body[data-screen="battle"] #deckOverlay { display: none !important; pointer-events: none; }
+  </style>
+</head>
+<body data-screen="menu" class="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+<div id="boot" style="position:fixed;inset:0;z-index:59;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#312e81,#070b14 75%);color:#fcd34d;font:900 30px sans-serif" dir="rtl">⚔️ معركة الأبراج 🏰</div>
+  <!-- Error banner (hidden unless a runtime exception occurs) -->
+  <div id="errorBanner" class="hidden fixed top-12 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92vw] rounded-xl bg-rose-950/95 border border-rose-500/70 text-rose-100 px-3 py-2 text-xs font-bold shadow-xl flex items-center justify-between gap-2">
+    <span id="errorBannerText" class="truncate"></span>
+    <button id="btnDismissError" type="button" data-action="dismiss-error" class="px-2 py-0.5 rounded bg-rose-800 hover:bg-rose-700 text-[11px] cursor-pointer shrink-0">✕</button>
+  </div>
+
+  <!-- Top responsive header -->
+  <header class="shrink-0 h-11 px-2 sm:px-4 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5 overflow-hidden z-20">
+    <div class="flex items-center gap-1.5 min-w-0 shrink-0">
+      <span class="text-sm sm:text-base">⚔️</span>
+      <span class="font-black text-xs sm:text-sm text-amber-300 truncate max-w-[92px] sm:max-w-none">معركة الأبراج</span>
+      <span id="aiBadge" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-sky-300 border border-slate-700">
+        استكشاف الساحة
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs font-black shrink-0">
+      <span class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-rose-950/80 text-rose-300 border border-rose-500/30 whitespace-nowrap">
+        <span id="oppName">البوت</span> <span id="enemyCrowns">0</span>
+      </span>
+      <span id="matchTimer" class="px-1.5 sm:px-2.5 py-0.5 rounded-lg bg-slate-800 text-amber-300 border border-slate-700 tabular-nums whitespace-nowrap">
+        03:00
+      </span>
+      <span class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-sky-950/80 text-sky-300 border border-sky-500/30 whitespace-nowrap">
+        أنت <span id="playerCrowns">0</span>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1 shrink-0">
+      <button id="btnSpeed" type="button" data-action="toggle-speed" class="px-1.5 sm:px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] sm:text-[11px] font-black text-amber-300 cursor-pointer whitespace-nowrap">
+        1x
+      </button>
+      <button id="btnAiPanel" type="button" data-action="toggle-ai" class="px-1.5 sm:px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] sm:text-[11px] font-bold cursor-pointer whitespace-nowrap">
+        تحليل البوت
+      </button>
+      <button id="btnMute" type="button" data-action="toggle-mute" aria-label="كتم الصوت" class="px-1.5 sm:px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs cursor-pointer">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Bot analysis drawer -->
+  <aside id="aiPanel" class="hidden shrink-0 px-3 py-2 bg-slate-900/95 border-b border-slate-800 text-[11px] flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="text-slate-400">الحالة: <strong id="aiStateText" class="text-amber-300">جاهز</strong></span>
+      <span class="text-slate-400">إكسير البوت: <strong id="aiElixirEst" class="text-fuchsia-300">5.0</strong></span>
+      <span class="text-slate-400">إكسير اللاعب التقديري: <strong id="playerElixirEst" class="text-sky-300">5.0</strong></span>
+      <span class="text-slate-400">تهديد اليسار/اليمين: <strong id="aiThreatText" class="text-emerald-300">0 / 0</strong></span>
+    </div>
+    <span id="aiLastAction" class="text-emerald-300 font-bold">بانتظار بدء المعركة</span>
+  </aside>
+
+  <!-- Main arena & screen overlays -->
+  <main class="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#060a12] overflow-hidden">
+    <div id="arenaWrap" class="relative h-full w-full max-w-[540px] aspect-[9/16] max-h-full shadow-2xl border-x border-slate-800/80 overflow-hidden">
+      <canvas id="arenaCanvas"></canvas>
+
+      <!-- End match overlay -->
+      <section id="endOverlay" class="hidden absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-sm rounded-3xl border border-slate-700 bg-slate-900 p-5 text-center space-y-4 shadow-2xl">
+          <div id="endEmoji" class="text-4xl">🏆</div>
+          <h2 id="endTitle" class="text-2xl font-black text-amber-300">انتصار!</h2>
+          <p id="endSubtitle" class="text-xs text-slate-300">تم تدمير برج الملك للخصم.</p>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button id="btnRematch" type="button" data-action="start-game" class="py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm cursor-pointer">المباراة التالية</button>
+            <button id="btnToMenu" type="button" data-action="open-menu" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm cursor-pointer">القائمة</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <section id="startOverlay" class="w-full h-full flex items-center justify-center p-4 overflow-y-auto z-10">
+      <div class="w-full max-w-md rounded-3xl border border-slate-700/80 bg-slate-900/95 p-5 shadow-2xl space-y-4">
+        <div class="text-center space-y-1">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-extrabold">
+            <span>⚔️</span> بطاقة تشغيل المعركة
+          </div>
+          <h1 class="text-2xl font-black text-white">معركة الأبراج</h1>
+          <p class="text-xs text-slate-400">دمّر برج الملك للخصم قبل انتهاء الوقت مع إدارة الإكسير والتشكيلة.</p>
+        </div>
+
+        <!-- Bot difficulty -->
+        <div class="space-y-1.5">
+          <div class="text-xs font-extrabold text-slate-300">مستوى ذكاء البوت</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-diff="beginner" class="diff-btn py-2 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">مبتدئ</button>
+            <button type="button" data-diff="pro" class="diff-btn py-2 rounded-xl border border-amber-400 bg-amber-400/20 text-amber-200 text-xs font-black cursor-pointer">محترف</button>
+            <button type="button" data-diff="legend" class="diff-btn py-2 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">أسطوري</button>
+          </div>
+        </div>
+
+        <!-- Tower upgrade level (1-5) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-extrabold">
+            <span class="text-slate-300">مستوى ترقية الأبراج</span>
+            <span id="towerLvlLabel" class="text-amber-300">المستوى 3</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button type="button" data-lvl="1" class="lvl-btn py-1.5 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">1</button>
+            <button type="button" data-lvl="2" class="lvl-btn py-1.5 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">2</button>
+            <button type="button" data-lvl="3" class="lvl-btn py-1.5 rounded-xl border border-amber-400 bg-amber-400/20 text-amber-200 text-xs font-black cursor-pointer">3</button>
+            <button type="button" data-lvl="4" class="lvl-btn py-1.5 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">4</button>
+            <button type="button" data-lvl="5" class="lvl-btn py-1.5 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-black cursor-pointer">5</button>
+          </div>
+        </div>
+
+        <!-- Active 8-card deck summary -->
+        <div class="rounded-2xl bg-slate-950/75 border border-slate-800 p-3 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-extrabold text-slate-200">تشكيلتك النشطة (8 بطاقات)</span>
+            <span class="text-fuchsia-300 font-black">متوسط الإكسير: <span id="startAvgElixir">3.8</span></span>
+          </div>
+          <div id="startDeckPreview" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" data-action="show-league" class="py-2 rounded-2xl bg-slate-800 border border-amber-500/50 font-black text-sm">🏆 الدوري</button>
+          <button type="button" hidden style="display:none" data-action="show-shop" class="py-2 rounded-2xl bg-slate-800 border border-sky-500/50 font-black text-sm">💎 السوق</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="btnStart" type="button" data-action="start-game" class="py-3 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-black text-sm shadow-lg cursor-pointer">
+            ابدأ اللعب
+          </button>
+          <button id="btnOpenDeck" type="button" data-action="open-deck" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm cursor-pointer">
+            التشكيلة
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deck Management Screen -->
+    <section id="deckOverlay" class="w-full h-full flex items-center justify-center p-3 sm:p-4 overflow-y-auto z-10">
+      <div class="w-full max-w-lg max-h-full overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-4 shadow-2xl space-y-3.5">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+          <div>
+            <h2 class="text-base font-black text-amber-300">صفحة التشكيلة (8 بطاقات)</h2>
+            <p class="text-[11px] text-slate-400">اختر خانة من تشكيلتك ثم اضغط على أي بطاقة من المكتبة لاستبدالها.</p>
+          </div>
+          <button id="btnCloseDeck" type="button" data-action="open-menu" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold cursor-pointer shrink-0">
+            رجوع للقائمة
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-slate-300">التشكيلة النشطة (8)</span>
+            <span class="text-fuchsia-300">المتوسط: <span id="deckAvgElixir">3.8</span></span>
+          </div>
+          <div id="deckSlotsGrid" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button id="btnDeckPreset" type="button" data-preset="balanced" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold cursor-pointer">متوازنة</button>
+          <button id="btnPresetSiege" type="button" data-preset="siege" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold cursor-pointer">هجوم ثقيل</button>
+          <button id="btnPresetControl" type="button" data-preset="control" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold cursor-pointer">تحكم ودفاع</button>
+          <span id="deckValidationMsg" class="text-emerald-300 font-bold mr-auto"></span>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-slate-300">مكتبة البطاقات (الجديدة تنشرى من السوق)</div>
+          <div id="allCardsGrid" class="grid grid-cols-4 sm:grid-cols-5 gap-1.5"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-800">
+          <button id="btnSaveDeck" type="button" data-action="save-deck" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-xs cursor-pointer">
+            حفظ التشكيلة
+          </button>
+          <button id="btnDeckPlayNow" type="button" data-action="save-and-play" class="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer">
+            ابدأ اللعب
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Battle elixir & hand footer -->
+  <footer id="battleFooter" class="shrink-0 bg-slate-900/95 border-t border-slate-800 px-2.5 py-2 z-20 space-y-1.5">
+    <div class="flex items-center gap-2">
+      <span id="elixirRateBadge" class="text-[10px] font-black px-1.5 py-0.5 rounded bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-500/30 shrink-0">1x</span>
+      <div class="relative flex-1 h-3.5 rounded-full bg-slate-950 border border-slate-700 overflow-hidden">
+        <div id="elixirFill" class="elixir-fill h-full w-1/2"></div>
+      </div>
+      <span id="elixirText" class="text-xs font-black text-fuchsia-300 tabular-nums shrink-0">5/10</span>
+    </div>
+
+    <div class="grid grid-cols-5 gap-1.5 items-end">
+      <div id="handGrid" class="col-span-4 grid grid-cols-4 gap-1.5"></div>
+      <div id="nextCardSlot" class="rounded-xl border border-slate-700 bg-slate-950/90 p-1 flex flex-col items-center justify-center h-[72px]"></div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. Safe storage & error banner helpers
+      // ============================================================
+      const DECK_STORAGE_KEY = 'tower_battle_deck_v1';
+      const memoryStorage = new Map();
+
+      function safeStorageGet(key) {
+        try {
+          if (window.localStorage) {
+            const val = window.localStorage.getItem(key);
+            if (val !== null) return val;
+          }
+        } catch (_) {}
+        return memoryStorage.has(key) ? memoryStorage.get(key) : null;
+      }
+
+      function safeStorageSet(key, value) {
+        try {
+          if (window.localStorage) {
+            window.localStorage.setItem(key, value);
+          }
+        } catch (_) {}
+        memoryStorage.set(key, String(value));
+      }
+
+      function showErrorBanner(msg) {
+        try {
+          const banner = document.getElementById('errorBanner');
+          const text = document.getElementById('errorBannerText');
+          if (text) text.textContent = String(msg || 'حدث خطأ غير متوقع');
+          if (banner) banner.classList.remove('hidden');
+        } catch (_) {}
+      }
+
+      window.addEventListener('error', (e) => {
+        showErrorBanner(e && e.message ? e.message : 'خطأ في السكربت');
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        const reason = e && e.reason ? (e.reason.message || e.reason) : 'رفض غير معالج';
+        showErrorBanner(reason);
+      });
+
+      // ============================================================
+      // 2. Lazy, error-isolated Web Audio synthesizer with rate limits
+      // ============================================================
+      const SoundFX = (() => {
+        let ctx = null;
+        let muted = false;
+        const lastPlayed = new Map();
+
+        function ensureCtx() {
+          if (muted) return null;
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!ctx) ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+              const p = ctx.resume();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            }
+            return ctx;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function canPlay(tag, minGapMs) {
+          const now = performance.now();
+          const prev = lastPlayed.get(tag) || 0;
+          if (now - prev < minGapMs) return false;
+          lastPlayed.set(tag, now);
+          return true;
+        }
+
+        function tone(freq, dur, type, vol, delay, endFreq) {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime + (delay || 0);
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            if (typeof endFreq === 'number') {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + dur);
+            }
+            gain.gain.setValueAtTime(Math.min(0.14, vol || 0.06), now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (_) {}
+        }
+
+        function noiseBurst(dur, vol, filterFreq, delay) {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const len = Math.max(1, Math.floor(c.sampleRate * dur));
+            const buf = c.createBuffer(1, len, c.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const filter = c.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = filterFreq || 900;
+            const gain = c.createGain();
+            const now = c.currentTime + (delay || 0);
+            gain.gain.setValueAtTime(Math.min(0.12, vol || 0.05), now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(c.destination);
+            src.start(now);
+          } catch (_) {}
+        }
+
+        return {
+          deploy: () => {
+            if (!canPlay('deploy', 90)) return;
+            tone(280, 0.12, 'triangle', 0.075, 0, 440);
+            noiseBurst(0.05, 0.03, 1400, 0);
+          },
+          bow: () => { if (canPlay('bow', 90)) { tone(900, 0.09, 'sine', 0.04, 0, 300); noiseBurst(0.06, 0.025, 3500, 0); } },
+          magic: () => { if (canPlay('magic', 110)) { tone(500, 0.16, 'sine', 0.05, 0, 1100); tone(750, 0.12, 'triangle', 0.025, 0.04, 1500); } },
+          gun: () => { if (canPlay('gun', 100)) { noiseBurst(0.12, 0.08, 1800, 0); tone(180, 0.08, 'square', 0.04, 0, 60); } },
+          sword: () => { if (canPlay('sword', 80)) { noiseBurst(0.05, 0.05, 4500, 0); tone(1400, 0.08, 'triangle', 0.025, 0, 900); } },
+          hit: () => {
+            if (!canPlay('hit', 75)) return;
+            tone(175, 0.065, 'triangle', 0.04, 0, 82);
+          },
+          cannonShot: () => {
+            if (!canPlay('cannon', 120)) return;
+            tone(135, 0.14, 'sawtooth', 0.06, 0, 48);
+            noiseBurst(0.09, 0.055, 760, 0);
+          },
+          towerShot: () => {
+            if (!canPlay('tower', 110)) return;
+            tone(520, 0.06, 'triangle', 0.035, 0, 260);
+          },
+          spell: () => {
+            if (!canPlay('spell', 160)) return;
+            tone(240, 0.22, 'sawtooth', 0.075, 0, 58);
+            noiseBurst(0.28, 0.09, 620, 0.02);
+          },
+          zap: () => {
+            if (!canPlay('zap', 140)) return;
+            tone(1180, 0.07, 'sawtooth', 0.075, 0, 420);
+            tone(1620, 0.09, 'square', 0.045, 0.025, 680);
+            noiseBurst(0.08, 0.04, 2800, 0);
+          },
+          tesla: () => {
+            if (!canPlay('tesla', 110)) return;
+            tone(840, 0.075, 'square', 0.045, 0, 390);
+            tone(1280, 0.05, 'triangle', 0.03, 0.02, 920);
+          },
+          crown: () => {
+            if (!canPlay('crown', 260)) return;
+            tone(523.25, 0.15, 'triangle', 0.09, 0);
+            tone(659.25, 0.17, 'triangle', 0.095, 0.12);
+            tone(783.99, 0.28, 'triangle', 0.1, 0.24);
+            noiseBurst(0.18, 0.04, 1800, 0.05);
+          },
+          matchEnd: (won) => {
+            if (!canPlay('end', 400)) return;
+            if (won) {
+              tone(523.25, 0.16, 'triangle', 0.09, 0);
+              tone(659.25, 0.16, 'triangle', 0.09, 0.15);
+              tone(783.99, 0.18, 'triangle', 0.095, 0.3);
+              tone(1046.5, 0.35, 'triangle', 0.1, 0.46);
+            } else {
+              tone(392, 0.18, 'sawtooth', 0.06, 0, 311);
+              tone(293.66, 0.22, 'sawtooth', 0.06, 0.18, 220);
+              tone(196, 0.36, 'triangle', 0.07, 0.38, 130);
+            }
+          },
+          setMuted: (m) => { muted = !!m; },
+          isMuted: () => muted
+        };
+      })();
+
+      // ============================================================
+      // 3. 13-card pool & presets
+      // ============================================================
+      function portrait(inner) {
+        return `<svg viewBox="0 0 64 64" class="w-full h-full">${inner}</svg>`;
+      }
+
+      const CARDS = {
+        knight: {
+          id: 'knight', name: 'فارس', cost: 3, rarity: 'common', role: 'دفاع/هجوم',
+          type: 'unit', count: 1, hp: 940, dmg: 112, range: 34, aggroRange: 132, speed: 52, atkCd: 1.05, radius: 15, splash: 0, slow: 0,
+          color: '#38bdf8', armor: '#94a3b8', weapon: 'sword',
+          svg: portrait('<path d="M16 54c2-12 8-18 16-18s14 6 16 18z" fill="#2563eb"/><circle cx="32" cy="27" r="13" fill="#cbd5e1"/><rect x="21" y="24" width="22" height="5" rx="2" fill="#0f172a"/><path d="M50 14l4 28-4 4-4-4z" fill="#e2e8f0"/>')
+        },
+        archers: {
+          id: 'archers', name: 'رامي سهام', cost: 3, rarity: 'common', role: 'بعيد المدى',
+          type: 'unit', count: 2, hp: 320, dmg: 78, range: 138, aggroRange: 195, speed: 60, atkCd: 0.95, radius: 12, splash: 0, slow: 0,
+          color: '#22c55e', armor: '#166534', weapon: 'bow',
+          svg: portrait('<path d="M17 55c2-11 7-17 15-17s13 6 15 17z" fill="#15803d"/><circle cx="32" cy="28" r="11" fill="#fde68a"/><path d="M19 25c4-11 22-11 26 0" fill="none" stroke="#16a34a" stroke-width="5"/><path d="M46 16c9 8 9 24 0 32" fill="none" stroke="#d97706" stroke-width="3"/>')
+        },
+        giant: {
+          id: 'giant', name: 'عملاق', cost: 5, rarity: 'rare', role: 'دبابة أبراج',
+          type: 'unit', count: 1, hp: 2400, dmg: 148, range: 36, aggroRange: 120, speed: 34, atkCd: 1.4, radius: 22, splash: 0, slow: 0, targetBuildingsOnly: true,
+          color: '#ea580c', armor: '#9a3412', weapon: 'fist',
+          svg: portrait('<path d="M10 58c3-16 10-23 22-23s19 7 22 23z" fill="#c2410c"/><circle cx="32" cy="25" r="14" fill="#fdba74"/><path d="M20 31c3 11 21 11 24 0" fill="#78350f"/><circle cx="27" cy="23" r="2" fill="#0f172a"/><circle cx="37" cy="23" r="2" fill="#0f172a"/>')
+        },
+        swarm: {
+          id: 'swarm', name: 'جيش الهياكل', cost: 3, rarity: 'epic', role: 'حشد مضاد',
+          type: 'unit', count: 5, hp: 130, dmg: 66, range: 28, aggroRange: 128, speed: 74, atkCd: 0.88, radius: 10, splash: 0, slow: 0, isSkeleton: true,
+          color: '#e2e8f0', armor: '#64748b', weapon: 'dagger',
+          svg: portrait('<circle cx="22" cy="30" r="9" fill="#f1f5f9"/><circle cx="42" cy="30" r="9" fill="#e2e8f0"/><circle cx="32" cy="22" r="11" fill="#ffffff"/><circle cx="28" cy="21" r="2.2" fill="#0f172a"/><circle cx="36" cy="21" r="2.2" fill="#0f172a"/><path d="M28 28h8" stroke="#0f172a" stroke-width="2.2"/>')
+        },
+        valkyrie: {
+          id: 'valkyrie', name: 'فالكيري', cost: 4, rarity: 'rare', role: 'ضرر دائري',
+          type: 'unit', count: 1, hp: 1300, dmg: 140, range: 38, aggroRange: 135, speed: 58, atkCd: 1.25, radius: 16, splash: 54, slow: 0,
+          color: '#f97316', armor: '#b45309', weapon: 'axe',
+          svg: portrait('<path d="M15 55c2-12 8-18 17-18s15 6 17 18z" fill="#ea580c"/><circle cx="32" cy="28" r="11" fill="#fed7aa"/><path d="M16 26c4-14 28-14 32 0" fill="#dc2626"/><path d="M46 14l11 10-11 10z" fill="#cbd5e1"/>')
+        },
+        wizard: {
+          id: 'wizard', name: 'ساحر النار', cost: 5, rarity: 'rare', role: 'ناري جماعي',
+          type: 'unit', count: 1, hp: 570, dmg: 170, range: 130, aggroRange: 190, speed: 50, atkCd: 1.3, radius: 14, splash: 48, slow: 0,
+          color: '#ef4444', armor: '#7f1d1d', weapon: 'fire',
+          svg: portrait('<path d="M16 55c2-12 8-18 16-18s14 6 16 18z" fill="#1d4ed8"/><path d="M14 25L32 7l18 18z" fill="#dc2626"/><circle cx="32" cy="29" r="10" fill="#fde68a"/><circle cx="51" cy="20" r="6" fill="#fb923c"/>')
+        },
+        icewizard: {
+          id: 'icewizard', name: 'ساحر الجليد', cost: 3, rarity: 'epic', role: 'تبطيء ودفاع',
+          type: 'unit', count: 1, hp: 550, dmg: 80, range: 132, aggroRange: 190, speed: 50, atkCd: 1.25, radius: 14, splash: 44, slow: 0.42,
+          color: '#38bdf8', armor: '#0369a1', weapon: 'ice',
+          svg: portrait('<path d="M16 55c2-12 8-18 16-18s14 6 16 18z" fill="#0284c7"/><path d="M15 24L32 8l17 16z" fill="#38bdf8"/><circle cx="32" cy="29" r="10" fill="#e0f2fe"/><circle cx="51" cy="20" r="6" fill="#7dd3fc"/>')
+        },
+        fireball: {
+          id: 'fireball', name: 'كرة نارية', cost: 4, rarity: 'rare', role: 'تعويذة',
+          type: 'spell', dmg: 395, radius: 66, towerFactor: 0.42,
+          svg: portrait('<circle cx="34" cy="34" r="18" fill="#ea580c"/><circle cx="36" cy="32" r="11" fill="#fde047"/><path d="M10 52L25 37" stroke="#fb923c" stroke-width="6" stroke-linecap="round"/>')
+        },
+        pekka: {
+          id: 'pekka', name: 'بيكا', cost: 7, rarity: 'epic', role: 'مدرع ثقيل',
+          type: 'unit', count: 1, hp: 3000, dmg: 345, range: 38, aggroRange: 132, speed: 38, atkCd: 1.65, radius: 21, splash: 0, slow: 0,
+          color: '#6366f1', armor: '#312e81', weapon: 'sword',
+          svg: portrait('<path d="M12 56c3-14 9-20 20-20s17 6 20 20z" fill="#312e81"/><path d="M18 14l8 11h12l8-11-3 17H21z" fill="#4f46e5"/><circle cx="27" cy="27" r="2.5" fill="#f43f5e"/><circle cx="37" cy="27" r="2.5" fill="#f43f5e"/>')
+        },
+        arrows: {
+          id: 'arrows', name: 'أسهم', cost: 3, rarity: 'common', role: 'تعويذة حشد',
+          type: 'spell', dmg: 210, skeletonBonusDmg: 320, radius: 76, towerFactor: 0.35,
+          svg: portrait('<path d="M16 48L44 20M44 20h-12M44 20v12M14 30L32 12M32 48L50 30" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>')
+        },
+        cannon: {
+          id: 'cannon', name: 'المدفع', cost: 3, rarity: 'common', role: 'مبنى ملهٍ',
+          type: 'building', hp: 760, decayPerSec: 26, dmg: 122, range: 170, atkCd: 0.9, radius: 18, splash: 0, slow: 0,
+          color: '#475569', armor: '#1e293b',
+          svg: portrait('<rect x="14" y="38" width="36" height="16" rx="4" fill="#475569" stroke="#0f172a" stroke-width="2"/><circle cx="32" cy="28" r="13" fill="#334155"/><rect x="27" y="10" width="10" height="18" rx="3" fill="#64748b"/><circle cx="20" cy="52" r="5" fill="#94a3b8"/><circle cx="44" cy="52" r="5" fill="#94a3b8"/>')
+        },
+        tesla: {
+          id: 'tesla', name: 'برج تيسلا', cost: 4, rarity: 'rare', role: 'برج صواعق',
+          type: 'building', hp: 820, decayPerSec: 24, dmg: 138, range: 170, atkCd: 1.05, radius: 18, splash: 0, slow: 0, stun: 0.35, hiddenWhenIdle: true,
+          color: '#0284c7', armor: '#0c4a6e',
+          svg: portrait('<path d="M16 56l6-34h20l6 34z" fill="#0369a1" stroke="#0f172a" stroke-width="2"/><path d="M32 7l-7 16h6l-3 12 13-17h-6z" fill="#38bdf8"/><circle cx="32" cy="14" r="4" fill="#e0f2fe"/>')
+        },
+        zap: {
+          id: 'zap', name: 'تعويذة البرق', cost: 2, rarity: 'common', role: 'صعق وهياكل',
+          type: 'spell', dmg: 135, skeletonBonusDmg: 380, stun: 0.65, radius: 60, towerFactor: 0.35,
+          svg: portrait('<path d="M36 6L15 35h15l-4 23 25-31H35z" fill="#38bdf8" stroke="#fef08a" stroke-width="2.5" stroke-linejoin="round"/>')
+        }
+      };
+
+      CARDS.prince = { id:'prince', name:'الأمير', cost:5, rarity:'epic', type:'unit', count:1, hp:1500, dmg:260, range:42, aggroRange:135, speed:70, atkCd:1.4, radius:17, splash:0, slow:0, color:'#eab308', armor:'#334155', weapon:'sword', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🤴</text>') };
+      CARDS.barbarians = { id:'barbarians', name:'البرابرة', cost:5, rarity:'epic', type:'unit', count:4, hp:520, dmg:100, range:32, aggroRange:135, speed:55, atkCd:1.2, radius:13, splash:0, slow:0, color:'#f59e0b', armor:'#334155', weapon:'sword', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🪓</text>') };
+      CARDS.musketeer = { id:'musketeer', name:'القناصة', cost:4, rarity:'epic', type:'unit', count:1, hp:600, dmg:150, range:170, aggroRange:210, speed:50, atkCd:1.1, radius:13, splash:0, slow:0, color:'#c084fc', armor:'#334155', weapon:'bolt', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🔫</text>') };
+      CARDS.xbow = { id:'xbow', name:'برج القوس', cost:6, rarity:'epic', role:'حصار بعيد', type:'building', hp:900, decayPerSec:30, dmg:18, range:265, atkCd:0.25, radius:19, splash:0, slow:0, color:'#a16207', armor:'#451a03', svg: portrait('<path d="M10 24Q32 2 54 24" fill="none" stroke="#d97706" stroke-width="6"/><path d="M10 24H54" stroke="#e2e8f0" stroke-width="2"/><rect x="28" y="10" width="8" height="38" fill="#78350f"/><rect x="16" y="46" width="32" height="10" rx="3" fill="#475569"/>') };
+      CARDS.quake = { id:'quake', name:'الزلزال', cost:3, rarity:'rare', type:'spell', dmg:100, radius:80, towerFactor:0.4, svg: portrait('<path d="M6 40l14-6 6 10 10-24 6 18 16-8" fill="none" stroke="#d97706" stroke-width="5"/>') };
+      CARDS.firedragon = { id:'firedragon', name:'التنين الناري', cost:4, rarity:'epic', type:'unit', flying:true, count:1, hp:900, dmg:120, range:105, aggroRange:170, speed:58, atkCd:1.5, radius:17, splash:48, slow:0, color:'#f97316', armor:'#334155', weapon:'fire', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🐲</text>') };
+      CARDS.edragon = { id:'edragon', name:'التنين الكهربائي', cost:5, rarity:'epic', type:'unit', flying:true, count:1, hp:950, dmg:110, range:110, aggroRange:170, speed:48, atkCd:1.9, radius:18, splash:0, slow:0, color:'#38bdf8', armor:'#334155', weapon:'chain', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🐉</text>') };
+      CARDS.bats = { id:'bats', name:'الخفافيش', cost:2, rarity:'epic', type:'unit', flying:true, count:5, hp:90, dmg:55, range:24, aggroRange:170, speed:88, atkCd:1.0, radius:9, splash:0, slow:0, color:'#8b5cf6', armor:'#334155', weapon:'fang', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🦇</text>') };
+      const hitsAir = (c) => c.flying || ['bow','fire','ice','bolt','chain'].includes(c.weapon);
+      CARDS.blade = { id:'blade', name:'الساطور', type:'unit', cost:4, rarity:'epic', splash:0, slow:0, count:1, hp:650, dmg:340, range:32, aggroRange:140, speed:82, atkCd:1.4, radius:14, weapon:'sword', color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🔪</text>') };
+      CARDS.balloon = { id:'balloon', name:'المنطاد الحارق', type:'unit', cost:5, rarity:'epic', splash:0, slow:0, count:1, hp:1400, dmg:400, range:22, aggroRange:140, speed:40, atkCd:2.6, radius:20, weapon:'bomb', flying:true, targetBuildingsOnly:true, color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🎈</text>') };
+      CARDS.breakers = { id:'breakers', name:'المفجّران', type:'unit', cost:2, rarity:'epic', splash:0, slow:0, count:2, hp:220, dmg:280, range:18, aggroRange:140, speed:95, atkCd:1, radius:11, weapon:'tnt', kamikaze:true, targetBuildingsOnly:true, color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🧨</text>') };
+      CARDS.roller = { id:'roller', name:'رامي الصخور', type:'unit', cost:5, rarity:'epic', splash:0, slow:0, count:1, hp:1300, dmg:180, range:115, aggroRange:160, speed:38, atkCd:2.4, radius:20, weapon:'rock', color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🪨</text>') };
+      CARDS.mortar = { id:'mortar', name:'مدفع الهاون', type:'building', cost:4, rarity:'epic', splash:0, slow:0, hp:800, decayPerSec:27, dmg:150, range:290, atkCd:3.5, radius:19, color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">💣</text>') };
+      CARDS.rage = { id:'rage', name:'قارورة الغضب', type:'spell', cost:4, rarity:'epic', splash:0, slow:0, dmg:0, radius:110, towerFactor:0, color:'#d97706', armor:'#334155', svg: portrait('<text x="32" y="46" font-size="38" text-anchor="middle">🧪</text>') };
+      CARDS.pekka.name = 'المدرّع';
+      CARDS.pekka.svg = portrait('<path d="M14 56V26Q32 4 50 26V56Z" fill="#475569"/><rect x="18" y="30" width="28" height="6" fill="#fbbf24"/><path d="M32 4q18-2 20 12L32 16Z" fill="#dc2626"/>');
+      Object.assign(CARDS.prince, { charger: true, speed: 42 });
+      CARDS.healer = { id:'healer', name:'المعالجة', type:'unit', cost:4, rarity:'epic', splash:0, slow:0, aggroRange:160, color:'#94a3b8', armor:'#334155', count:1, hp:800, dmg:60, range:40, speed:45, atkCd:1.5, radius:14, weapon:'sword', healer:true };
+      CARDS.ram = { id:'ram', name:'الكبش', type:'unit', cost:4, rarity:'epic', splash:0, slow:0, aggroRange:160, color:'#94a3b8', armor:'#334155', count:1, hp:1200, dmg:260, range:26, speed:50, atkCd:1.6, radius:19, weapon:'fist', charger:true, targetBuildingsOnly:true };
+      CARDS.ghost = { id:'ghost', name:'الشبح', type:'unit', cost:3, rarity:'epic', splash:0, slow:0, aggroRange:160, color:'#94a3b8', armor:'#334155', count:1, hp:750, dmg:200, range:34, speed:55, atkCd:1.4, radius:14, weapon:'sword', stealth:true };
+      CARDS.gravewizard = { id:'gravewizard', name:'ساحر القبور', type:'unit', cost:5, rarity:'epic', splash:0, slow:0, aggroRange:160, color:'#94a3b8', armor:'#334155', count:1, hp:850, dmg:90, range:135, speed:38, atkCd:1.6, radius:15, weapon:'fire', summon:true };
+      CARDS.icegiant = { id:'icegiant', name:'عملاق الجليد', type:'unit', cost:2, rarity:'epic', splash:0, slow:0, aggroRange:160, color:'#94a3b8', armor:'#334155', count:1, hp:1200, dmg:70, range:30, speed:36, atkCd:2, radius:20, weapon:'fist', frost:true, targetBuildingsOnly:true };
+      CARDS.inferno = { id:'inferno', name:'برج اللهب', type:'building', cost:5, rarity:'epic', hp:850, decayPerSec:27, dmg:110, range:170, atkCd:1, radius:19, splash:0, slow:0, color:'#f97316' };
+      CARDS.barrel = { id:'barrel', name:'برميل الغيلان', type:'spell', cost:3, rarity:'epic', dmg:0, radius:30, towerFactor:0 };
+      CARDS.freeze = { id:'freeze', name:'التجميد', type:'spell', cost:4, rarity:'epic', dmg:0, radius:85, towerFactor:0 };
+      CARDS.heal = { id:'heal', name:'الشفاء', type:'spell', cost:3, rarity:'epic', dmg:0, radius:90, towerFactor:0 };
+      // ===== Art shared by the arena and the card pictures =====
+      function shade(hex, k) {
+        const n = parseInt(hex.slice(1), 16), a = Math.abs(k), to = k > 0 ? 255 : 0;
+        return 'rgb(' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - a) + to * a)).join() + ')';
+      }
+      function pen(g) {
+        const path = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); };
+        const fill = (c, x0, y0, x1, y1) => {
+          const q = g.createLinearGradient(x0, y0, x1, y1);
+          q.addColorStop(0, shade(c, 0.4)); q.addColorStop(0.5, c); q.addColorStop(1, shade(c, -0.45));
+          g.fillStyle = q; g.fill(); g.strokeStyle = '#1a1020'; g.lineWidth = 1.2; g.stroke();
+        };
+        return {
+          ball(c, x, y, rx, ry = rx) {
+            g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); fill(c, x - rx, y - ry, x + rx * 0.6, y + ry);
+            if (rx > 3) { g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(x - rx * 0.35, y - ry * 0.45, rx * 0.25, ry * 0.16, -0.6, 0, 7); g.fill(); }
+          },
+          poly(c, pts) {
+            path(pts); g.closePath();
+            const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+            fill(c, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+          },
+          line(c, w, pts) {
+            g.lineCap = g.lineJoin = 'round';
+            for (const [col, width] of [['#1a1020', w + 2], [c, w]]) { g.strokeStyle = col; g.lineWidth = width; path(pts); g.stroke(); }
+          }
+        };
+      }
+      function paint(g, id, o) {
+        const p = pen(g), { team, step = 0, swing = 0, t = 0, tint } = o;
+        if (id === 'firedragon' || id === 'edragon' || id === 'bats') {
+          const bat = id === 'bats', f = Math.sin(t * (bat ? 18 : 9)) * 8;
+          const c = tint || (bat ? '#6d28d9' : id === 'edragon' ? '#1d9bd8' : '#e2571e');
+          for (const d of [-1, 1]) {
+            p.poly(bat ? '#4c1d95' : team, [[d * 5, -5], [d * 17, -20 + f], [d * 27, -12 + f], [d * 21, -6 + f * 0.6], [d * 23, 3 + f * 0.5], [d * 14, -1], [d * 11, 7], [d * 5, 4]]);
+            p.line(shade(c, -0.2), 1.6, [[d * 5, -5], [d * 17, -20 + f], [d * 27, -12 + f]]);
+          }
+          if (!bat) { p.line(c, 5, [[-4, 6], [-12, 13], [-19, 10 + f * 0.3]]); p.ball(c, 0, 2, 10, 11); p.ball('#fde68a', 1, 5, 6, 7); }
+          p.ball(c, 2, -11, bat ? 8 : 10, bat ? 8 : 9);
+          for (const d of [-1, 1]) p.poly(bat ? c : '#fef3c7', [[2 + d * 3, -18], [2 + d * 11, -28], [2 + d * 8, -15]]);
+          if (!bat) p.ball(c, 8, -8, 6.5, 4.5);
+          for (const x of [0, 7]) { p.ball('#fde047', x, -13, 2.6, 3); p.ball('#111827', x + 0.6, -12.6, 1); }
+          if (bat) for (const x of [0, 6]) p.poly('#ffffff', [[x - 1, -7], [x + 2, -7], [x + 0.5, -3]]);
+          if (id === 'edragon') p.line('#fef08a', 1.4, [[12, -8], [17, -11], [16, -4], [22, -7]]);
+          if (id === 'firedragon') p.ball('#fbbf24', 16, -6, 3.5 + Math.sin(t * 20));
+          return;
+        }
+        if (id === 'balloon') {
+          p.ball(tint || '#f59e0b', 0, -15, 18, 17);
+          p.poly(team, [[-6, -31], [6, -31], [9, -15], [5, 1], [-5, 1], [-9, -15]]);
+          p.line('#78350f', 1.2, [[-10, -1], [-6, 9]]); p.line('#78350f', 1.2, [[10, -1], [6, 9]]);
+          p.ball('#fb923c', 0, 4, 3, 4.5 + Math.sin(t * 12));
+          p.poly('#8a4b1f', [[-9, 8], [9, 8], [7, 17], [-7, 17]]); p.ball('#1f2937', 0, 19, 4);
+          return;
+        }
+        if (id === 'ram') {
+          for (const x of [-11, 11]) { p.ball('#4a2c17', x, 9, 6); p.ball('#d4a017', x, 9, 2); }
+          p.poly(tint || '#9a5b2b', [[-19, -8], [13, -8], [13, 5], [-19, 5]]);
+          for (const x of [-12, 4]) p.poly(team, [[x, -9], [x + 5, -9], [x + 5, 6], [x, 6]]);
+          p.ball('#8b93a1', 17, -2, 9, 10);
+          for (const d of [-1, 1]) p.line('#f5e6c8', 3, [[16, -2 + d * 7], [23, -2 + d * 14], [27, -2 + d * 8]]);
+          p.ball('#fde047', 19, -5, 2);
+          return;
+        }
+        const L = LOOK[id] || LOOK.knight, c = tint || L.c, skin = L.skin || '#f2b98a', bone = id === 'swarm' || id === 'skelly' || id === 'breakers';
+        if (id === 'breakers') { for (const x of [-15, -11, -7]) p.poly('#dc2626', [[x, -12], [x + 4, -12], [x + 4, 7], [x, 7]]); p.ball('#fde047', -9, -15 + Math.sin(t * 20), 2.5); }
+        if (id === 'prince') {
+          p.line('#3b2516', 3, [[-15, 2], [-22, 8 - step], [-21, 15]]);
+          for (const [x, d] of [[-10, 1], [-5, -1], [7, -1], [12, 1]]) p.line('#8a5a33', 3.4, [[x, 8], [x + step * d, 18]]);
+          p.ball(tint || '#a9713f', 0, 6, 17, 9);
+          p.poly('#a9713f', [[7, 4], [13, -10], [21, -8], [16, 9]]);
+          p.ball('#a9713f', 21, -9, 7.5, 5.5); p.ball('#111827', 22, -11, 1.3);
+          p.line('#3b2516', 3, [[10, -2], [14, -13], [19, -15]]);
+          p.poly(team, [[-10, 0], [7, 0], [5, 13], [-8, 13]]);
+          g.translate(-3, -9);
+        } else for (const [a, b] of [[-4, -5 + step], [4, 5 - step]]) { p.line(bone ? skin : '#4a3426', 3.5, [[a, 4], [b, 11]]); p.ball('#3b2516', b + 1, 12, 4.2, 2.6); }
+        p.poly(c, bone ? [[-6, -5], [6, -5], [3, 7], [-3, 7]] : [[-10, -6], [10, -6], [8, 8], [-8, 8]]);
+        p.poly(team, [[-8, 3], [8, 3], [8, 6.5], [-8, 6.5]]); p.ball('#fbbf24', 1, 4.8, 2);
+        if (L.hair) p.ball(L.hair, -1.5, -13, 11, 10.5);
+        p.ball(skin, 1, -13, 9.3);
+        if (L.lens) { p.ball('#cbd5e1', 4, -14, 4.5); p.ball('#22d3ee', 4.6, -14, 2.4); }
+        else for (const x of [0, 6.5]) {
+          p.ball(bone ? '#1a1020' : '#ffffff', x, -14, 2.3, 2.6); p.ball(bone ? '#f87171' : '#1a1020', x + 0.6, -13.6, 1);
+          if (!bone) p.line(L.hair || '#3b2516', 1, [[x - 2.3, -18 + (x ? 1 : 0)], [x + 2.3, -18 + (x ? 0 : 1)]]);
+        }
+        if (L.beard) p.poly(L.beard, [[-7, -12], [1, -9], [4, -10.5], [11, -11], [8, -3], [2, 2], [-4, -3]]);
+        const h = L.head;
+        if (h === 'helm') { p.poly(team, [[0, -24], [-11, -31], [-13, -22], [-5, -22]]); p.poly('#aab6c8', [[-10, -14], [-8, -23], [1, -26], [9, -23], [11, -16], [2, -19], [-6, -17]]); }
+        if (h === 'hood') p.poly(L.hat, [[-12, -5], [-12, -20], [-2, -28], [9, -23], [12, -15], [2, -20], [-6, -17]]);
+        if (h === 'wiz') { p.poly(c, [[-9, -19], [10, -19], [3, -28], [-11, -37], [-6, -27]]); p.ball(team, 0, -19, 13, 2.8); p.ball('#fde047', -1, -25, 2); }
+        if (h === 'horn') { for (const d of [-1, 1]) p.poly('#f5e6c8', [[d * 6, -19], [d * 16, -29], [d * 10, -16]]); p.poly('#8b93a1', [[-10, -17], [-6, -24], [7, -24], [11, -17]]); }
+        if (h === 'crown') p.poly('#fbbf24', [[-8, -19], [-10, -30], [-3, -24], [1, -32], [5, -24], [12, -30], [10, -19]]);
+        if (h === 'brim') { p.ball(L.hat, 1, -20, 15, 3.6); p.poly(L.hat, [[-7, -20], [-4, -29], [7, -29], [9, -20]]); p.poly(team, [[-6, -23], [8, -23], [9, -20], [-7, -20]]); p.line('#f8fafc', 2, [[-4, -26], [-13, -31]]); }
+        if (L.ears) for (const d of [-1, 1]) p.poly(skin, [[1 + d * 7, -16], [1 + d * 18, -21], [1 + d * 8, -9]]);
+        if (h === 'full') { p.poly('#dc2626', [[0, -23], [-14, -29], [-13, -14], [-6, -21]]); p.ball('#76849a', 1, -14, 11); p.line('#fde047', 2.2, [[-1, -14], [10, -14]]); p.poly('#fbbf24', [[-1, -25], [3, -25], [2, -16], [0, -16]]); }
+        if (L.shield) { p.poly(team, [[-19, -7], [-7, -7], [-7, 3], [-13, 11], [-19, 3]]); p.ball('#fbbf24', -13, 0, 2.8); }
+        else p.ball(skin, -11, 1, 3.6);
+        g.save(); g.translate(11, -1); g.rotate(-0.6 + swing * 1.8);
+        const w = L.w;
+        if (w === 'sword') { p.poly('#dbe4f0', [[3, -3], [19, -3], [25, 0], [19, 3], [3, 3]]); p.poly('#d4a017', [[1, -6], [4, -6], [4, 6], [1, 6]]); }
+        if (w === 'axe') { p.line('#7c4a21', 2.5, [[-3, 0], [19, 0]]); p.poly('#dbe4f0', [[13, -2], [16, -13], [24, -7], [24, 7], [16, 13], [13, 2]]); }
+        if (w === 'bow') { p.line('#e2e8f0', 0.5, [[1, -13], [1, 13]]); p.line('#b7791f', 2.8, [[1, -13], [8, -7], [9, 0], [8, 7], [1, 13]]); }
+        if (w === 'staff') { p.line('#7c4a21', 2.5, [[-4, 6], [13, -5]]); p.ball(L.orb, 15, -7, 5.5); }
+        if (w === 'gun') { p.poly('#5b6472', [[0, -3], [23, -2.5], [23, 2], [0, 2]]); p.poly('#7c4a21', [[-7, -2], [7, -2], [3, 4], [-8, 8]]); }
+        if (w === 'lance') { p.poly('#e2e8f0', [[2, -4], [32, 0], [2, 4]]); p.poly(team, [[2, -6], [8, -3], [8, 3], [2, 6]]); }
+        if (w === 'fist') p.ball(skin, 5, 1, 7);
+        if (w === 'boulder') p.ball('#8a817c', 8, -1, 10);
+        if (w !== 'fist' && w !== 'boulder') p.ball(skin, 1, 0.5, 3.4);
+        g.restore();
+      }
+      function paintBuilding(g, id, o) {
+        const p = pen(g), { team, angle = -Math.PI / 2, recoil = 0, flash = 0, hidden, hit, t = 0 } = o;
+        if (id === 'tesla' && hidden) { p.ball('#6b7280', 0, 4, 18, 9); p.poly('#8a4b1f', [[-11, 0], [11, 0], [11, 8], [-11, 8]]); p.line('#38bdf8', 1.5, [[-6, 4], [6, 4]]); return; }
+        if (id === 'inferno') {
+          p.poly('#3f3a46', [[-15, 14], [-10, -16], [10, -16], [15, 14]]);
+          p.poly(team, [[-12, 2], [12, 2], [13, 8], [-13, 8]]);
+          p.ball('#57534e', 0, -16, 14, 6);
+          p.ball('#f97316', 0, -24, 8, 10 + Math.sin(t * 14) * 1.5); p.ball('#fde047', 0, -22, 4, 5);
+          return;
+        }
+        p.poly('#8d8579', [[-17, -2], [17, -2], [21, 14], [-21, 14]]);
+        p.ball(hit ? '#f5f5f4' : '#b5ada1', 0, -1, 17, 10);
+        for (const x of [-13, 0, 13]) p.ball(team, x, 9, 2.6);
+        if (id === 'tesla') {
+          p.poly('#8a4b1f', [[-9, 0], [9, 0], [6, -16], [-6, -16]]);
+          for (const y of [-3, -8, -13]) p.ball('#d97706', 0, y, 10 + y * 0.2, 2.8);
+          p.ball('#38bdf8', 0, -22, 8 + flash * 2);
+          for (const d of [-1, 1]) p.line('#e0f2fe', 1, [[d * 6, -23], [d * 13, -27 + Math.sin(t * 25) * 3], [d * 11, -19], [d * 17, -17]]);
+          return;
+        }
+        for (const d of [-1, 1]) { p.ball('#7c4a21', d * 17, 7, 5.5, 7.5); p.ball('#d4a017', d * 17, 7, 2); }
+        g.save(); g.translate(0, -6); g.rotate(angle); g.translate(-recoil * 0.6, 0);
+        if (id === 'mortar') {
+          p.poly('#4b5563', [[-11, -9], [11, -14], [11, 14], [-11, 9]]); p.ball('#d4a017', -2, 0, 3, 13);
+          p.ball('#9ca3af', 12, 0, 7, 15); p.ball('#111827', 13, 0, 4.5, 10);
+        } else if (id === 'xbow') {
+          p.poly('#8a4b1f', [[-15, -6], [20, -4], [20, 4], [-15, 6]]);
+          p.line('#e2e8f0', 0.8, [[4, -23], [-10 - recoil, 0], [4, 23]]);
+          p.line('#e0a11b', 4, [[4, -23], [13, -13], [15, 0], [13, 13], [4, 23]]);
+          p.poly('#e2e8f0', [[-8, -1.5], [22, -1.5], [30, 0], [22, 1.5], [-8, 1.5]]); p.ball(team, -10, 0, 5);
+        } else {
+          p.poly('#4b5563', [[-12, -10], [23, -7], [23, 7], [-12, 10]]);
+          p.ball('#d4a017', 2, 0, 3, 10); p.ball('#9ca3af', 23, 0, 4.5, 9); p.ball('#111827', 24, 0, 2.5, 5.5);
+          p.ball(team, -11, 0, 7);
+        }
+        if (flash > 0.2) p.ball('#fde047', 34, 0, 8 * flash);
+        g.restore();
+      }
+      function paintSpell(g, id) {
+        const p = pen(g);
+        if (id === 'barrel') { p.ball('#9a5b2b', 0, 0, 17, 22); for (const y of [-11, 11]) p.line('#cbd5e1', 3, [[-15, y], [15, y]]); p.ball('#7ccf4a', 0, 0, 6); }
+        if (id === 'freeze') for (let a = 0; a < 3; a++) { const x = Math.cos(a * 1.047) * 22, y = Math.sin(a * 1.047) * 22; p.line('#bae6fd', 4, [[-x, -y], [x, y]]); }
+        if (id === 'heal') p.poly('#4ade80', [[-7, -22], [7, -22], [7, -7], [22, -7], [22, 7], [7, 7], [7, 22], [-7, 22], [-7, 7], [-22, 7], [-22, -7], [-7, -7]]);
+        if (id === 'zap') p.poly('#fde047', [[4, -26], [-13, 3], [-1, 3], [-7, 24], [15, -6], [3, -6], [13, -26]]);
+        if (id === 'fireball') { p.poly('#dc2626', [[-24, -24], [2, -13], [-9, -8], [15, -2], [2, 20], [-12, 6], [-9, -2]]); p.ball('#f97316', 6, 6, 15); p.ball('#fde047', 8, 8, 8); }
+        if (id === 'arrows') for (const x of [-13, 0, 13]) { p.line('#b7791f', 2.5, [[x + 9, -22], [x - 7, 14]]); p.poly('#dbe4f0', [[x - 12, 23], [x - 12, 10], [x - 2, 14]]); p.poly('#ef4444', [[x + 9, -22], [x + 15, -20], [x + 7, -13]]); }
+        if (id === 'quake') { p.ball('#8b5e34', 0, 8, 25, 14); p.line('#1a0f05', 2.5, [[-20, 6], [-7, 10], [-2, -2], [6, 14], [20, 5]]); for (const [x, y, r] of [[-13, -9, 7], [3, -17, 8], [15, -6, 6]]) p.ball('#a8a29e', x, y, r); }
+        if (id === 'rage') { p.ball('#f43f5e', 0, 7, 17); p.poly('#fbcfe8', [[-6, -18], [6, -18], [6, -8], [-6, -8]]); p.poly('#8a4b1f', [[-7, -26], [7, -26], [6, -18], [-6, -18]]); for (const [x, y, r] of [[-6, 11, 3], [5, 3, 2], [7, 14, 2.5]]) p.ball('#fda4af', x, y, r); }
+      }
+      const LOOK = {
+        knight: { c: '#3f6fb5', head: 'helm', beard: '#6b3f1d', w: 'sword', shield: 1 },
+        archers: { c: '#15803d', head: 'hood', hat: '#22a35a', hair: '#7c2d12', w: 'bow' },
+        giant: { c: '#a8642a', beard: '#3f2a1d', w: 'fist' },
+        valkyrie: { c: '#7c3aed', hair: '#e5e7eb', w: 'axe' },
+        wizard: { c: '#b91c3c', head: 'wiz', beard: '#7c4a21', w: 'staff', orb: '#fb923c' },
+        icewizard: { c: '#1d78b8', head: 'wiz', beard: '#f1f5f9', w: 'staff', orb: '#7dd3fc' },
+        barbarians: { c: '#92512a', head: 'horn', beard: '#b45309', w: 'sword' },
+        prince: { c: '#d99a12', head: 'crown', hair: '#4a2c17', w: 'lance', shield: 1 },
+        musketeer: { c: '#8b5a2b', head: 'brim', hat: '#5b3a78', hair: '#1f2937', w: 'gun' },
+        pekka: { c: '#4b5872', skin: '#5d6b85', head: 'full', w: 'sword', shield: 1 },
+        blade: { c: '#b5622f', skin: '#d98c52', lens: 1, w: 'axe' },
+        roller: { c: '#6f8f76', skin: '#93ad97', w: 'boulder' },
+        goblin: { c: '#7c5a2b', skin: '#7ccf4a', ears: 1, w: 'sword' },
+        skelly: { c: '#ded8c4', skin: '#f4f0e4', w: 'sword' },
+        healer: { c: '#f8fafc', head: 'hood', hat: '#4ade80', hair: '#a16207', w: 'staff', orb: '#4ade80' },
+        ghost: { c: '#cbd5e1', skin: '#e2e8f0', head: 'hood', hat: '#94a3b8', w: 'sword' },
+        gravewizard: { c: '#4c1d95', skin: '#d8d3e8', head: 'wiz', w: 'staff', orb: '#a3e635' },
+        icegiant: { c: '#38bdf8', skin: '#c7ecff', beard: '#ffffff', w: 'fist' },
+        swarm: { c: '#ded8c4', skin: '#f4f0e4', w: 'sword' },
+        breakers: { c: '#ded8c4', skin: '#f4f0e4', head: 'horn', w: 'fist' }
+      };
+      for (const [id, c] of Object.entries(CARDS)) {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 128;
+        const g = cv.getContext('2d');
+        if (!g || !cv.toDataURL) break;
+        const bg = g.createRadialGradient(64, 52, 4, 64, 64, 92);
+        const base = c.type === 'spell' ? '#9333ea' : c.type === 'building' ? '#d97706' : '#2563eb';
+        bg.addColorStop(0, shade(base, 0.55)); bg.addColorStop(1, shade(base, -0.65));
+        g.fillStyle = bg; g.fillRect(0, 0, 128, 128);
+        g.fillStyle = 'rgba(255,255,255,0.09)';
+        for (let a = 0; a < 6.2; a += 0.52) { g.beginPath(); g.moveTo(64, 64); g.arc(64, 64, 100, a, a + 0.26); g.fill(); }
+        const wide = c.flying || c.charger || c.type !== 'unit';
+        g.translate(64, c.type === 'unit' ? (c.flying ? 78 : 86) : c.type === 'building' ? 76 : 64);
+        g.scale(wide ? 2.4 : 3, wide ? 2.4 : 3);
+        if (c.type === 'spell') paintSpell(g, id);
+        else (c.type === 'building' ? paintBuilding : paint)(g, id, { team: '#2563eb', t: 0.18, angle: -0.5 });
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.strokeStyle = '#fcd34d'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
+        c.svg = portrait(`<image href="${cv.toDataURL()}" width="64" height="64"/>`);
+      }
+
+      const CARD_IDS = Object.keys(CARDS);
+      // Summoned troops: not part of any deck
+      CARDS.goblin = { ...CARDS.swarm, id: 'goblin', name: 'غول', cost: 3, count: 3, hp: 170, dmg: 95, speed: 92, atkCd: 1.1, radius: 11 };
+      CARDS.skelly = { ...CARDS.swarm, id: 'skelly', cost: 1, count: 2 };
+      const DEFAULT_DECK = ['knight', 'archers', 'giant', 'swarm', 'valkyrie', 'wizard', 'icewizard', 'fireball'];
+      const PRESETS = {
+        balanced: ['knight', 'archers', 'giant', 'swarm', 'valkyrie', 'wizard', 'icewizard', 'fireball'],
+        siege: ['giant', 'pekka', 'wizard', 'arrows', 'zap', 'fireball', 'cannon', 'knight'],
+        control: ['cannon', 'tesla', 'zap', 'icewizard', 'valkyrie', 'archers', 'knight', 'arrows']
+      };
+
+      const DIFF_CONFIG = {
+        beginner: { label: 'مبتدئ', thinkInterval: 2.35, elixirMult: 0.78, aggression: 0.48 },
+        pro:      { label: 'محترف', thinkInterval: 1.45, elixirMult: 1.0,  aggression: 0.76 },
+        legend:   { label: 'أسطوري', thinkInterval: 0.95, elixirMult: 1.16, aggression: 0.94 }
+      };
+
+      // ============================================================
+      // 4. Game state & strict 8-card FIFO rotation
+      // ============================================================
+      function loadSavedDeck() {
+        const raw = safeStorageGet(DECK_STORAGE_KEY);
+        if (!raw) return [...DEFAULT_DECK];
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length === 8) {
+            const valid = parsed.filter((id) => !!CARDS[id]);
+            if (new Set(valid).size === 8) return valid;
+          }
+        } catch (_) {}
+        return [...DEFAULT_DECK];
+      }
+
+      let activeDeck = loadSavedDeck();
+      let draftDeck = [...activeDeck];
+      let selectedSlotToReplace = 0;
+
+      let difficulty = 'pro';
+      let towerLevel = 3;
+      let speedMult = 1;
+      let screenState = 'menu'; // menu | deck | battle
+      let gameState = 'menu';   // menu | playing | ended
+
+      const WORLD_W = 450;
+      const WORLD_H = 800;
+      const RIVER_Y = 400;
+      const RIVER_TOP = RIVER_Y - 18;
+      const RIVER_BOTTOM = RIVER_Y + 18;
+      const BRIDGE_HALF_HEIGHT = 6;
+      const BRIDGES = [
+        { id: 'left', lane: 'left', x: 75, w: 60, top: RIVER_TOP - BRIDGE_HALF_HEIGHT, bottom: RIVER_BOTTOM + BRIDGE_HALF_HEIGHT },
+        { id: 'right', lane: 'right', x: 315, w: 60, top: RIVER_TOP - BRIDGE_HALF_HEIGHT, bottom: RIVER_BOTTOM + BRIDGE_HALF_HEIGHT }
+      ];
+
+      const canvas = document.getElementById('arenaCanvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+
+      let towers = [];
+      let buildings = [];
+      let units = [];
+      let projectiles = [];
+      let particles = [];
+      let effects = [];
+      let floatingTexts = [];
+
+      let playerElixir = 5;
+      let enemyElixir = 5;
+      let playerEstimatedElixir = 5;
+      let enemyDeployCooldown = 0;
+      let matchTime = 180;
+      let playerCrowns = 0;
+      let enemyCrowns = 0;
+      let selectedHandIndex = -1;
+      let hoverWorld = null;
+      let aiTimer = 1.1;
+      let screenShake = 0;
+      let lastFrameTime = performance.now();
+
+      let playerQueue = [];
+      let playerHand = [];
+      let botDeck = [];
+      let botQueue = [];
+      let botHand = [];
+
+      function buildUniqueCycle(deckIds) {
+        const base = Array.from(new Set(deckIds.filter((id) => !!CARDS[id])));
+        for (const id of CARD_IDS) {
+          if (base.length >= 8) break;
+          if (!base.includes(id)) base.push(id);
+        }
+        const cycle = base.slice(0, 8);
+        for (let i = cycle.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [cycle[i], cycle[j]] = [cycle[j], cycle[i]];
+        }
+        return cycle;
+      }
+
+      function initPlayerCycle() {
+        const cycle = buildUniqueCycle(activeDeck);
+        playerHand = cycle.slice(0, 4);
+        playerQueue = cycle.slice(4, 8);
+      }
+
+      function cyclePlayerCard(handIndex) {
+        const playedId = playerHand[handIndex];
+        if (!playedId) return;
+        const nextId = playerQueue.shift();
+        if (nextId && !playerHand.includes(nextId)) {
+          playerHand[handIndex] = nextId;
+        } else {
+          const fallback = activeDeck.find((id) => id !== playedId && !playerHand.includes(id) && !playerQueue.includes(id)) || playedId;
+          playerHand[handIndex] = fallback;
+        }
+        if (!playerQueue.includes(playedId) && !playerHand.includes(playedId)) {
+          playerQueue.push(playedId);
+        }
+      }
+
+      // ===== League =====
+      const SHOP = ['prince', 'barbarians', 'musketeer'];
+      const NAMES = ['صقر','ذيب','أبو الليل','الجنرال','سيف','البرق','الأسطورة','حيدر','الفهد','الصياد','عاصفة','الزعيم','نمر','كرار','الشبح','القيصر'];
+      const mix = (a) => [...a].sort(() => Math.random() - 0.5);
+      let league;
+      try { league = JSON.parse(safeStorageGet('tower_league_v1')); } catch (_) {}
+      const saveLeague = () => safeStorageSet('tower_league_v1', JSON.stringify(league));
+      function newSeason() {
+        const names = mix(NAMES).slice(0, 9);
+        const decks = names.map(() => [mix(['giant','pekka','prince'])[0], mix(['cannon','tesla'])[0], ...mix(['zap','fireball','arrows']).slice(0, 2), ...mix(['knight','archers','valkyrie','wizard','icewizard','swarm','barbarians','musketeer']).slice(0, 4)]);
+        league = { season: (league?.season || 0) + 1, gems: league?.gems || 0, owned: league?.owned || [], names: ['أنت', ...names], decks, pts: Array(10).fill(0), played: [], current: null };
+        saveLeague();
+      }
+      if (!league) newSeason();
+      const isLocked = () => false;
+      function pickOpponent() {
+        if (league.current === null) league.current = mix([1,2,3,4,5,6,7,8,9].filter((i) => !league.played.includes(i)))[0];
+        saveLeague();
+        document.getElementById('oppName').textContent = league.names[league.current];
+      }
+      function leagueResult(won) {
+        const me = won === null ? 15 : (won ? 30 : 0), c = league.current;
+        league.pts[0] += me;
+        league.pts[c] += 30 - me;
+        const rest = mix([1,2,3,4,5,6,7,8,9].filter((i) => i !== c));
+        for (let i = 0; i < 8; i += 2) {
+          const a = mix([0, 15, 30])[0];
+          league.pts[rest[i]] += a;
+          league.pts[rest[i + 1]] += 30 - a;
+        }
+        league.played.push(c);
+        league.current = null;
+        let msg = ` +${me} كأس (المباراة ${league.played.length}/9)`;
+        if (league.played.length === 9) {
+          const rank = 1 + league.pts.filter((p) => p > league.pts[0]).length;
+          const prize = [150, 100, 60][rank - 1] || 0;
+          league.gems += prize;
+          msg += ` — انتهى الدوري! مركزك ${rank}، جائزتك ${prize} 💎`;
+          newSeason();
+        } else saveLeague();
+        return msg;
+      }
+      function showModal(kind) {
+        let m = document.getElementById('modalBox');
+        if (!m || !m.dataset) {
+          m = document.createElement('div');
+          m.id = 'modalBox';
+          m.className = 'fixed inset-0 z-40 bg-slate-950/90 flex items-center justify-center p-4';
+          document.body.appendChild(m);
+        }
+        const row = (a, b) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-800 text-sm font-bold"><span>${a}</span><span>${b}</span></div>`;
+        const body = kind === 'league'
+          ? league.names.map((n, i) => ({ n, i, p: league.pts[i] })).sort((a, b) => b.p - a.p).map((x, r) => row(`${r + 1}. ${x.n}`, `المباريات ${league.played.length}/9 · ${x.p} 🏆`)).join('') + '<p class="text-xs text-slate-400">جوائز المراتب الأولى: 150 / 100 / 60 💎</p>'
+          : SHOP.map((id) => row(`${CARDS[id].name} (${CARDS[id].cost} إكسير)`, isLocked(id) ? `<button data-action="buy-${id}" class="px-3 py-1 rounded bg-amber-400 text-slate-950 ${league.gems < 100 ? 'opacity-40' : ''}">100 💎</button>` : 'تملكها ✓')).join('') + '<p class="text-xs text-slate-400">بعد الشراء ضيفها من «التشكيلة».</p>';
+        m.innerHTML = `<div class="w-full max-w-sm max-h-full overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-4 space-y-1.5"><h2 class="font-black text-amber-300">${kind === 'league' ? 'الدوري ' + league.season : 'السوق — عندك ' + league.gems + ' 💎'}</h2>${body}<button data-action="close-modal" class="w-full py-2 rounded-xl bg-slate-700 font-black text-sm">إغلاق</button></div>`;
+        m.style.display = 'flex';
+      }
+
+      function initBotCycle() {
+        botDeck = (() => {
+          const all = [...CARD_IDS].sort(() => Math.random() - 0.5);
+          const troops = all.filter((id) => CARDS[id].type === 'unit').slice(0, 4);
+          return buildUniqueCycle([...troops, ...all.filter((id) => !troops.includes(id)).slice(0, 4)]);
+        })();
+        botHand = botDeck.slice(0, 4);
+        botQueue = botDeck.slice(4, 8);
+      }
+
+      function cycleBotCard(handIndex) {
+        const playedId = botHand[handIndex];
+        if (!playedId) return;
+        const nextId = botQueue.shift();
+        if (nextId && !botHand.includes(nextId)) {
+          botHand[handIndex] = nextId;
+        } else {
+          const fallback = botDeck.find((id) => id !== playedId && !botHand.includes(id) && !botQueue.includes(id)) || playedId;
+          botHand[handIndex] = fallback;
+        }
+        if (!botQueue.includes(playedId) && !botHand.includes(playedId)) {
+          botQueue.push(playedId);
+        }
+      }
+
+      // ============================================================
+      // 5. Screen switching & UI rendering
+      // ============================================================
+      function setScreen(nextScreen) {
+        screenState = nextScreen;
+        document.body.setAttribute('data-screen', nextScreen);
+        if (nextScreen === 'menu') {
+          draftDeck = [...activeDeck];
+          renderStartDeckPreview();
+        } else if (nextScreen === 'deck') {
+          draftDeck = [...activeDeck];
+          renderDeckEditor();
+        } else if (nextScreen === 'battle') {
+          resizeCanvas();
+        }
+      }
+
+      function avgElixir(deckIds) {
+        const sum = deckIds.reduce((acc, id) => acc + (CARDS[id] ? CARDS[id].cost : 3), 0);
+        return (sum / Math.max(1, deckIds.length)).toFixed(1);
+      }
+
+      function renderStartDeckPreview() {
+        const grid = document.getElementById('startDeckPreview');
+        const avgEl = document.getElementById('startAvgElixir');
+        if (avgEl) avgEl.textContent = avgElixir(activeDeck);
+        if (!grid) return;
+        grid.innerHTML = activeDeck.map((id) => {
+          const c = CARDS[id] || CARDS.knight;
+          return `
+            <div class="relative rounded-xl border card-rarity-${c.rarity} bg-slate-900 p-1.5 flex flex-col items-center">
+              <span class="absolute top-1 left-1 w-4 h-4 rounded-full bg-fuchsia-600 text-[10px] font-black flex items-center justify-center text-white">${c.cost}</span>
+              <div class="w-8 h-8">${c.svg}</div>
+              <span class="text-[10px] font-bold text-slate-200 truncate w-full text-center">${c.name}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderDeckEditor() {
+        const slotsGrid = document.getElementById('deckSlotsGrid');
+        const allGrid = document.getElementById('allCardsGrid');
+        const avgEl = document.getElementById('deckAvgElixir');
+        if (avgEl) avgEl.textContent = avgElixir(draftDeck);
+
+        if (slotsGrid) {
+          slotsGrid.innerHTML = draftDeck.map((id, idx) => {
+            const c = CARDS[id] || CARDS.knight;
+            const activeClass = idx === selectedSlotToReplace ? 'ring-2 ring-amber-400 border-amber-300' : `card-rarity-${c.rarity}`;
+            return `
+              <button type="button" data-deck-slot="${idx}" class="relative rounded-xl border ${activeClass} bg-slate-950 p-1.5 flex flex-col items-center cursor-pointer">
+                <span class="absolute top-1 left-1 w-4 h-4 rounded-full bg-fuchsia-600 text-[10px] font-black flex items-center justify-center text-white">${c.cost}</span>
+                <div class="w-8 h-8">${c.svg}</div>
+                <span class="text-[10px] font-bold text-slate-100 truncate w-full text-center">${c.name}</span>
+              </button>
+            `;
+          }).join('');
+        }
+
+        if (allGrid) {
+          allGrid.innerHTML = CARD_IDS.map((id) => {
+            const c = CARDS[id];
+            const inDeck = draftDeck.includes(id);
+            return `
+              <button type="button" data-pool-card="${id}" class="relative rounded-xl border card-rarity-${c.rarity} ${inDeck ? 'bg-slate-800/40 opacity-55' : 'bg-slate-950 hover:bg-slate-800'} p-1.5 flex flex-col items-center cursor-pointer">
+                <span class="absolute top-1 left-1 w-4 h-4 rounded-full bg-fuchsia-600 text-[10px] font-black flex items-center justify-center text-white">${c.cost}</span>
+                <div class="w-7 h-7">${c.svg}</div>
+                <span class="text-[9px] font-bold text-slate-200 truncate w-full text-center">${isLocked(id) ? '🔒 ' : ''}${c.name}</span>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+
+      function renderHandUI() {
+        const handGrid = document.getElementById('handGrid');
+        const nextSlot = document.getElementById('nextCardSlot');
+        if (handGrid) {
+          handGrid.innerHTML = playerHand.map((id, idx) => {
+            const c = CARDS[id] || CARDS.knight;
+            const selected = idx === selectedHandIndex ? 'card-selected' : '';
+            const unaffordable = playerElixir < c.cost ? 'card-unaffordable' : '';
+            return `
+              <button type="button" data-hand-index="${idx}" aria-disabled="${playerElixir < c.cost}" class="hand-card relative rounded-xl border-2 card-rarity-${c.rarity} ${selected} ${unaffordable} bg-slate-950 p-1 flex flex-col items-center justify-between h-[72px] cursor-pointer transition-transform">
+                <span class="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-fuchsia-600 border border-fuchsia-300 text-[10px] font-black flex items-center justify-center text-white">${c.cost}</span>
+                <div class="w-9 h-9">${c.svg}</div>
+                <span class="text-[10px] font-extrabold text-slate-100 truncate w-full text-center">${c.name}</span>
+              </button>
+            `;
+          }).join('');
+        }
+        if (nextSlot) {
+          const nextId = playerQueue[0] || activeDeck[0];
+          const c = CARDS[nextId] || CARDS.knight;
+          nextSlot.innerHTML = `
+            <span class="text-[9px] font-bold text-slate-400">التالية</span>
+            <div class="w-7 h-7">${c.svg}</div>
+            <span class="text-[9px] font-bold text-slate-200 truncate w-full text-center">${c.name}</span>
+          `;
+        }
+      }
+
+      function updateCardAffordabilityUI() {
+        const cards = document.querySelectorAll('#handGrid .hand-card');
+        cards.forEach((el) => {
+          const idx = Number(el.getAttribute('data-hand-index'));
+          const id = playerHand[idx];
+          const c = CARDS[id];
+          if (!c) return;
+          const canAfford = playerElixir >= c.cost;
+          el.classList.toggle('card-unaffordable', !canAfford);
+          el.setAttribute('aria-disabled', String(!canAfford));
+        });
+      }
+
+      function updateElixirUI() {
+        const fill = document.getElementById('elixirFill');
+        const text = document.getElementById('elixirText');
+        const badge = document.getElementById('elixirRateBadge');
+        if (fill) fill.style.width = `${Math.min(100, (playerElixir / 10) * 100)}%`;
+        if (text) text.textContent = `${Math.floor(playerElixir)}/10`;
+        if (badge) badge.textContent = matchTime <= 60 ? '2x' : '1x';
+      }
+
+      function updateCrownsUI() {
+        const p = document.getElementById('playerCrowns');
+        const e = document.getElementById('enemyCrowns');
+        if (p) p.textContent = String(playerCrowns);
+        if (e) e.textContent = String(enemyCrowns);
+      }
+
+      function setAiStatus(stateText, lastActionText) {
+        const s = document.getElementById('aiStateText');
+        const a = document.getElementById('aiLastAction');
+        const badge = document.getElementById('aiBadge');
+        if (s) s.textContent = stateText;
+        if (a) a.textContent = lastActionText;
+        if (badge) badge.textContent = `البوت: ${stateText}`;
+      }
+
+      function syncDifficultyUI() {
+        document.querySelectorAll('.diff-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-diff') === difficulty;
+          btn.classList.toggle('border-amber-400', active);
+          btn.classList.toggle('bg-amber-400/20', active);
+          btn.classList.toggle('text-amber-200', active);
+          btn.classList.toggle('border-slate-700', !active);
+          btn.classList.toggle('bg-slate-800/80', !active);
+          btn.classList.toggle('text-slate-200', !active);
+        });
+      }
+
+      function syncTowerLevelUI() {
+        const lbl = document.getElementById('towerLvlLabel');
+        if (lbl) lbl.textContent = `المستوى ${towerLevel}`;
+        document.querySelectorAll('.lvl-btn').forEach((btn) => {
+          const active = Number(btn.getAttribute('data-lvl')) === towerLevel;
+          btn.classList.toggle('border-amber-400', active);
+          btn.classList.toggle('bg-amber-400/20', active);
+          btn.classList.toggle('text-amber-200', active);
+          btn.classList.toggle('border-slate-700', !active);
+          btn.classList.toggle('bg-slate-800/80', !active);
+          btn.classList.toggle('text-slate-200', !active);
+        });
+      }
+
+      // ============================================================
+      // 6. Entities, river bridges & hidden aggroRange
+      // ============================================================
+      function createTowers() {
+        const mult = 0.78 + towerLevel * 0.14;
+        const kingHp = Math.round(2800 * mult);
+        const princessHp = Math.round(1650 * mult);
+        const dmg = Math.round(95 * mult);
+
+        towers = [
+          { id: 'p-king', side: 'player', isKing: true, x: 225, y: 710, radius: 28, hp: kingHp, maxHp: kingHp, dmg, range: 215, cooldown: 0, turretAngle: -Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true },
+          { id: 'p-left', side: 'player', isKing: false, x: 105, y: 605, radius: 22, hp: princessHp, maxHp: princessHp, dmg, range: 205, cooldown: 0, turretAngle: -Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true },
+          { id: 'p-right', side: 'player', isKing: false, x: 345, y: 605, radius: 22, hp: princessHp, maxHp: princessHp, dmg, range: 205, cooldown: 0, turretAngle: -Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true },
+
+          { id: 'e-king', side: 'enemy', isKing: true, x: 225, y: 90, radius: 28, hp: kingHp, maxHp: kingHp, dmg, range: 215, cooldown: 0, turretAngle: Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true },
+          { id: 'e-left', side: 'enemy', isKing: false, x: 105, y: 195, radius: 22, hp: princessHp, maxHp: princessHp, dmg, range: 205, cooldown: 0, turretAngle: Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true },
+          { id: 'e-right', side: 'enemy', isKing: false, x: 345, y: 195, radius: 22, hp: princessHp, maxHp: princessHp, dmg, range: 205, cooldown: 0, turretAngle: Math.PI / 2, recoil: 0, muzzleFlash: 0, hitFlash: 0, active: true }
+        ];
+      }
+
+      function resetMatch() {
+        createTowers();
+        buildings = [];
+        units = [];
+        projectiles = [];
+        pending = [];
+        overtime = false;
+        paused = false;
+        particles = [];
+        effects = [];
+        floatingTexts = [];
+        playerElixir = 5;
+        enemyElixir = 5;
+        playerEstimatedElixir = 5;
+        enemyDeployCooldown = 0.6;
+        matchTime = 180;
+        playerCrowns = 0;
+        enemyCrowns = 0;
+        selectedHandIndex = -1;
+        aiTimer = 1.1;
+        screenShake = 0;
+
+        pickOpponent();
+        initPlayerCycle();
+        initBotCycle();
+
+        updateCrownsUI();
+        renderHandUI();
+        updateElixirUI();
+        setAiStatus('متأهب', 'بدأت المعركة');
+      }
+
+      function startMatch() {
+        resetMatch();
+        gameState = 'playing';
+        const endOverlay = document.getElementById('endOverlay');
+        if (endOverlay) endOverlay.classList.add('hidden');
+        setScreen('battle');
+      }
+
+      function addFloatingText(x, y, text, color) {
+        floatingTexts.push({ x, y, text, color: color || '#fde047', life: 1.0, maxLife: 1.0 });
+      }
+
+      function spawnBurstParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 28 + Math.random() * 68;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 2.5 + Math.random() * 2.5,
+            color,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6
+          });
+        }
+      }
+
+      function spawnUnit(side, cardId, x, y) {
+        const c = CARDS[cardId];
+        if (!c) return;
+        const count = c.count || 1;
+        for (let i = 0; i < count; i++) {
+          const angle = (i / Math.max(1, count)) * Math.PI * 2;
+          const offset = count > 1 ? 18 : 0;
+          let sx = Math.max(24, Math.min(WORLD_W - 24, x + Math.cos(angle) * offset));
+          let sy = Math.max(24, Math.min(WORLD_H - 24, y + Math.sin(angle) * offset));
+          if (sy > RIVER_TOP - 8 && sy < RIVER_BOTTOM + 8) {
+            sy = side === 'player' ? RIVER_BOTTOM + 12 : RIVER_TOP - 12;
+          }
+          units.push({
+            flying: !!c.flying, air: hitsAir(c), kamikaze: !!c.kamikaze, charger: !!c.charger, stealth: !!c.stealth, summon: !!c.summon, healer: !!c.healer, frost: !!c.frost,
+            side,
+            cardId,
+            
+            name: c.name,
+            x: sx,
+            y: sy,
+            hp: c.hp,
+            maxHp: c.hp,
+            dmg: c.dmg,
+            range: c.range,
+            aggroRange: c.aggroRange || (c.range + 95),
+            speed: c.speed,
+            atkCd: c.atkCd,
+            atkTimer: 0.25,
+            radius: c.radius,
+            splash: c.splash || 0,
+            slow: c.slow || 0,
+            slowTimer: 0,
+            stunTimer: 0,
+            targetBuildingsOnly: !!c.targetBuildingsOnly,
+            isSkeleton: !!c.isSkeleton,
+            color: c.color,
+            armor: c.armor,
+            weapon: c.weapon,
+            lockedTarget: null,
+            targetLockTimer: 0,
+            facing: side === 'player' ? -Math.PI / 2 : Math.PI / 2,
+            walkPhase: Math.random() * Math.PI * 2,
+            swingAnim: 0,
+            hitFlash: 0
+          });
+        }
+      }
+
+      function spawnBuilding(side, cardId, x, y) {
+        const c = CARDS[cardId];
+        if (!c) return;
+        buildings.push({
+          side,
+          cardId,
+          
+          name: c.name,
+          x: Math.max(34, Math.min(WORLD_W - 34, x)),
+          y: Math.max(50, Math.min(WORLD_H - 50, y)),
+          hp: c.hp,
+          maxHp: c.hp,
+          decayPerSec: c.decayPerSec || 24,
+          dmg: c.dmg,
+          range: c.range,
+          atkCd: c.atkCd,
+          cooldown: 0.2,
+          radius: c.radius,
+          stun: c.stun || 0,
+          hiddenWhenIdle: !!c.hiddenWhenIdle,
+          poppedUp: false,
+          turretAngle: side === 'player' ? -Math.PI / 2 : Math.PI / 2,
+          recoil: 0,
+          muzzleFlash: 0,
+          hitFlash: 0
+        });
+      }
+
+      let pending = [];
+      let overtime = false;
+      let paused = false;
+      const pauseBtn = document.createElement('button');
+      pauseBtn.textContent = '⏸';
+      pauseBtn.style.cssText = 'position:fixed;left:8px;top:62px;z-index:20;width:34px;height:34px;border-radius:10px;background:#0f172acc;color:#fff';
+      pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? '▶' : '⏸'; };
+      document.body.appendChild(pauseBtn);
+      function updatePending(dt) {
+        for (const p of pending) {
+          p.t += dt;
+          if (p.cardId === 'wait' && p.t >= 1.5) {
+            p.done = true;
+            const type = CARDS[p.spell].type;
+            (type === 'spell' ? castSpell : type === 'building' ? spawnBuilding : spawnUnit)(p.side, p.spell, p.x, p.y);
+          }
+          if (p.cardId === 'rage') {
+            for (const u of units) if (u.side === p.side && Math.hypot(u.x - p.x, u.y - p.y) <= 110) u.rageTimer = 0.5;
+            p.done = p.t >= p.dur;
+          }
+          if (p.cardId === 'aura') p.done = p.t >= p.dur;
+          if (p.cardId === 'barrel' && p.t >= p.dur) { p.done = true; spawnUnit(p.side, 'goblin', p.x, p.y + 28); }
+          if (p.cardId === 'rock') {
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            for (const o of [...units, ...buildings, ...towers]) {
+              if (o.flying || o.side === p.side || o.hp <= 0 || p.hit.has(o) || Math.hypot(o.x - p.x, o.y - p.y) > o.radius + 13) continue;
+              o.hp -= p.dmg; o.hitFlash = 1; p.hit.add(o);
+            }
+            p.done = p.t >= 0.85;
+          }
+          if (p.cardId === 'fireball' && p.t >= p.dur) { p.done = true; castSpell(p.side, p.cardId, p.x, p.y, true); }
+          if (p.cardId === 'quake') {
+            while (p.ticks < 3 && p.t >= p.ticks * 0.6) {
+              p.ticks++; screenShake = Math.max(screenShake, 3); SoundFX.spell();
+              for (const o of [...units, ...buildings, ...towers]) {
+                const c = CARDS.quake;
+                if (o.flying || o.side === p.side || o.hp <= 0 || Math.hypot(o.x - p.x, o.y - p.y) > c.radius + o.radius) continue;
+                o.hp -= towers.includes(o) ? c.dmg * c.towerFactor : (buildings.includes(o) ? c.dmg * 3.5 : c.dmg * 0.7);
+                o.hitFlash = 1;
+              }
+            }
+            p.done = p.t >= p.dur;
+          }
+        }
+        pending = pending.filter((p) => !p.done);
+      }
+
+      function castSpell(side, cardId, x, y, landed) {
+        const c = CARDS[cardId];
+        if (!c) return;
+        const enemySide = side === 'player' ? 'enemy' : 'player';
+        if (cardId === 'barrel' && !landed) { pending.push({ cardId, side, x, y, t: 0, dur: 1.1, sx: 225, sy: side === 'player' ? 710 : 90 }); return; }
+        if (cardId === 'freeze' || cardId === 'heal') {
+          const r = CARDS[cardId].radius;
+          for (const o of [...units, ...buildings, ...towers]) {
+            if (Math.hypot(o.x - x, o.y - y) > r + o.radius) continue;
+            if (cardId === 'freeze' && o.side !== side) { if (units.includes(o)) o.stunTimer = 4; else o.frozen = 4; }
+            if (cardId === 'heal' && o.side === side && units.includes(o)) o.hp = Math.min(o.maxHp, o.hp + 400);
+          }
+          pending.push({ cardId: 'aura', x, y, r, color: cardId === 'heal' ? '#4ade80' : '#7dd3fc', t: 0, dur: cardId === 'heal' ? 1 : 4 });
+          SoundFX.spell(); return;
+        }
+        if (cardId === 'rage') { pending.push({ cardId: 'rage', side, x, y, t: 0, dur: 6 }); SoundFX.spell(); return; }
+        if (!landed && (cardId === 'fireball' || cardId === 'quake')) {
+          pending.push({ side, cardId, x, y, t: 0, ticks: 0, dur: cardId === 'fireball' ? 1.1 : 1.8, sx: 225, sy: side === 'player' ? 710 : 90 });
+          return;
+        }
+
+        if (cardId === 'zap') {
+          SoundFX.zap();
+          screenShake = Math.max(screenShake, 6);
+          effects.push({ type: 'zap', x, y, radius: c.radius, life: 0.35, maxLife: 0.35 });
+          spawnBurstParticles(x, y, '#38bdf8', 12);
+          for (const u of units) {
+            if (u.side === enemySide && u.hp > 0 && Math.hypot(u.x - x, u.y - y) <= c.radius + u.radius) {
+              const dmg = u.isSkeleton ? (c.skeletonBonusDmg || 380) : c.dmg;
+              u.hp -= dmg;
+              u.hitFlash = 1;
+              u.stunTimer = Math.max(u.stunTimer, c.stun || 0.65);
+              addFloatingText(u.x, u.y - 16, `-${dmg}`, '#38bdf8');
+            }
+          }
+          for (const b of buildings) {
+            if (b.side === enemySide && b.hp > 0 && Math.hypot(b.x - x, b.y - y) <= c.radius + b.radius) {
+              b.hp -= c.dmg;
+              b.hitFlash = 1;
+            }
+          }
+          for (const t of towers) {
+            if (t.side === enemySide && t.hp > 0 && Math.hypot(t.x - x, t.y - y) <= c.radius + t.radius) {
+              const tDmg = Math.round(c.dmg * (c.towerFactor || 0.35));
+              t.hp -= tDmg;
+              t.hitFlash = 1;
+              addFloatingText(t.x, t.y - 24, `-${tDmg}`, '#38bdf8');
+            }
+          }
+        } else if (cardId === 'arrows') {
+          SoundFX.spell();
+          screenShake = Math.max(screenShake, 5);
+          effects.push({ type: 'arrows', x, y, radius: c.radius, life: 0.35, maxLife: 0.35 });
+          spawnBurstParticles(x, y, '#fbbf24', 10);
+          for (const u of units) {
+            if (u.side === enemySide && u.hp > 0 && Math.hypot(u.x - x, u.y - y) <= c.radius + u.radius) {
+              const dmg = u.isSkeleton ? (c.skeletonBonusDmg || 320) : c.dmg;
+              u.hp -= dmg;
+              u.hitFlash = 1;
+              addFloatingText(u.x, u.y - 16, `-${dmg}`, '#fbbf24');
+            }
+          }
+          for (const b of buildings) {
+            if (b.side === enemySide && b.hp > 0 && Math.hypot(b.x - x, b.y - y) <= c.radius + b.radius) {
+              b.hp -= c.dmg;
+              b.hitFlash = 1;
+            }
+          }
+          for (const t of towers) {
+            if (t.side === enemySide && t.hp > 0 && Math.hypot(t.x - x, t.y - y) <= c.radius + t.radius) {
+              const tDmg = Math.round(c.dmg * (c.towerFactor || 0.35));
+              t.hp -= tDmg;
+              t.hitFlash = 1;
+              addFloatingText(t.x, t.y - 24, `-${tDmg}`, '#fbbf24');
+            }
+          }
+        } else {
+          SoundFX.spell();
+          screenShake = Math.max(screenShake, 9);
+          effects.push({ type: 'fireball', x, y, radius: c.radius, life: 0.45, maxLife: 0.45 });
+          spawnBurstParticles(x, y, '#fb923c', 16);
+          for (const u of units) {
+            if (u.side === enemySide && u.hp > 0 && Math.hypot(u.x - x, u.y - y) <= c.radius + u.radius) {
+              u.hp -= c.dmg;
+              u.hitFlash = 1;
+              addFloatingText(u.x, u.y - 16, `-${c.dmg}`, '#fb923c');
+            }
+          }
+          for (const b of buildings) {
+            if (b.side === enemySide && b.hp > 0 && Math.hypot(b.x - x, b.y - y) <= c.radius + b.radius) {
+              b.hp -= c.dmg;
+              b.hitFlash = 1;
+            }
+          }
+          for (const t of towers) {
+            if (t.side === enemySide && t.hp > 0 && Math.hypot(t.x - x, t.y - y) <= c.radius + t.radius) {
+              const tDmg = Math.round(c.dmg * (c.towerFactor || 0.42));
+              t.hp -= tDmg;
+              t.hitFlash = 1;
+              addFloatingText(t.x, t.y - 24, `-${tDmg}`, '#fb923c');
+            }
+          }
+        }
+      }
+
+      // Area damage: units, buildings and towers
+      function applySplash(side, x, y, radius, dmg, slow, air = true) {
+        for (const o of [...units, ...buildings, ...towers]) {
+          if ((o.flying && !air) || !isEnemySide(side, o.side) || o.hp <= 0 || Math.hypot(o.x - x, o.y - y) > radius + o.radius) continue;
+          o.hp -= dmg;
+          o.hitFlash = 1;
+          if (slow > 0 && typeof o.slowTimer === 'number') o.slowTimer = Math.max(o.slowTimer, 2.2);
+        }
+      }
+
+      function deployCard(side, cardId, handIndex, x, y) {
+        const c = CARDS[cardId];
+        if (!c) return false;
+
+        if (side === 'player') {
+          if (playerElixir < c.cost) return false;
+          const minY = towers.find((t) => t.id === (x < 225 ? 'e-left' : 'e-right')).hp <= 0 ? 240 : RIVER_BOTTOM + 6;
+          if (c.type !== 'spell' && (y < minY || (y > RIVER_TOP - 10 && y < RIVER_BOTTOM + 6))) {
+            addFloatingText(x, RIVER_BOTTOM + 24, 'أنزل داخل منطقتك', '#fca5a5');
+            return false;
+          }
+          playerElixir -= c.cost;
+          playerEstimatedElixir = Math.max(0, playerEstimatedElixir - c.cost);
+          cyclePlayerCard(handIndex);
+          selectedHandIndex = -1;
+          renderHandUI();
+          updateElixirUI();
+        } else {
+          if (enemyElixir < c.cost) return false;
+          if (handIndex < 0 || botHand[handIndex] !== cardId) return false;
+          enemyElixir -= c.cost;
+          enemyDeployCooldown = difficulty === 'legend' ? 0.85 : (difficulty === 'pro' ? 1.15 : 1.55);
+          cycleBotCard(handIndex);
+        }
+
+        pending.push({ cardId: 'wait', spell: cardId, side, x, y, t: 0 });
+        SoundFX.deploy();
+        return true;
+      }
+
+      function isEnemySide(mySide, otherSide) {
+        return mySide === 'player' ? otherSide === 'enemy' : otherSide === 'player';
+      }
+
+      function rotateAngleToward(current, target, maxStep) {
+        const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+        if (Math.abs(diff) <= maxStep) return target;
+        return current + Math.sign(diff) * maxStep;
+      }
+
+      function findNearestEnemyTarget(side, x, y, maxRange, buildingsOnly, canAir = true) {
+        let best = null, bestDist = Infinity;
+        for (const o of [...(buildingsOnly ? [] : units), ...buildings, ...towers]) {
+          if (!isEnemySide(side, o.side) || o.hp <= 0 || (o.flying && !canAir) || (o.stealth && !(o.reveal > 0))) continue;
+          const d = Math.hypot(o.x - x, o.y - y);
+          if (d <= maxRange && d < bestDist) { bestDist = d; best = o; }
+        }
+        return best;
+      }
+
+      // Towers and buildings keep their target until it dies or leaves range
+      function keepTarget(s, canAir) {
+        const c = s.tgt;
+        if (!c || c.hp <= 0 || Math.hypot(c.x - s.x, c.y - s.y) > s.range) s.tgt = findNearestEnemyTarget(s.side, s.x, s.y, s.range, false, canAir);
+        return s.tgt;
+      }
+
+      function isOnBridgeX(x, margin) {
+        const m = typeof margin === 'number' ? margin : 14;
+        return BRIDGES.some((b) => x >= b.x - m && x <= b.x + b.w + m);
+      }
+
+      function isUnitSupportedOnBridge(u, pad) {
+        const radiusPad = typeof pad === 'number' ? pad : Math.max(4, (u.radius || 12) * 0.45);
+        return BRIDGES.some((b) => u.x >= b.x + radiusPad && u.x <= b.x + b.w - radiusPad);
+      }
+
+      function getNearestBridge(x) {
+        let best = BRIDGES[0];
+        let bestDist = Infinity;
+        for (const b of BRIDGES) {
+          const cx = b.x + b.w * 0.5;
+          const d = Math.abs(x - cx);
+          if (d < bestDist) {
+            bestDist = d;
+            best = b;
+          }
+        }
+        return best;
+      }
+
+      function nearestBridgeCenterX(x) {
+        const b = getNearestBridge(x);
+        return b.x + b.w * 0.5;
+      }
+
+      function moveUnitRespectingRiver(u, goalX, goalY, step) {
+        if (u.flying) {
+          const d = Math.hypot(goalX - u.x, goalY - u.y) || 1;
+          u.x += (goalX - u.x) / d * step; u.y += (goalY - u.y) / d * step;
+          return;
+        }
+        const onSouthSide = u.y >= RIVER_BOTTOM - 2;
+        const onNorthSide = u.y <= RIVER_TOP + 2;
+        const goalOnNorth = goalY < RIVER_TOP;
+        const goalOnSouth = goalY > RIVER_BOTTOM;
+        const needsRiverCrossing = (onSouthSide && goalOnNorth) || (onNorthSide && goalOnSouth);
+
+        const activeBridge = getNearestBridge(u.x);
+        const bridgeCenterX = activeBridge.x + activeBridge.w * 0.5;
+        const radiusMargin = Math.max(6, (u.radius || 12) * 0.55);
+        const minBridgeX = activeBridge.x + radiusMargin;
+        const maxBridgeX = activeBridge.x + activeBridge.w - radiusMargin;
+        const insideRiverBand = u.y > RIVER_TOP && u.y < RIVER_BOTTOM;
+
+        // If a unit is already inside the river band, force it onto the nearest bridge deck.
+        if (insideRiverBand) {
+          if (!isUnitSupportedOnBridge(u, radiusMargin * 0.6)) {
+            const safeX = Math.max(minBridgeX, Math.min(maxBridgeX, bridgeCenterX));
+            const dxBridge = safeX - u.x;
+            u.x += Math.sign(dxBridge) * Math.min(step * 1.35, Math.abs(dxBridge));
+            u.y = u.y < RIVER_Y ? RIVER_TOP : RIVER_BOTTOM;
+            return;
+          }
+          const targetBridgeX = Math.max(minBridgeX, Math.min(maxBridgeX, bridgeCenterX));
+          const alignDelta = targetBridgeX - u.x;
+          u.x += Math.sign(alignDelta) * Math.min(step * 0.85, Math.abs(alignDelta));
+          const dirY = goalOnNorth ? -1 : 1;
+          u.y += dirY * step;
+          return;
+        }
+
+        // Before crossing from either bank, steer horizontally toward the nearest bridge deck.
+        if (needsRiverCrossing && !isUnitSupportedOnBridge(u, radiusMargin)) {
+          const bankY = onSouthSide ? RIVER_BOTTOM + 2 : RIVER_TOP - 2;
+          const dxBridge = bridgeCenterX - u.x;
+          const dyBank = bankY - u.y;
+          const distBridge = Math.hypot(dxBridge, dyBank) || 1;
+
+          u.x += (dxBridge / distBridge) * step;
+          if (Math.abs(dxBridge) > 8) {
+            u.y += (dyBank / distBridge) * Math.min(step * 0.65, Math.abs(dyBank));
+          } else {
+            u.y += (goalOnNorth ? -1 : 1) * step;
+          }
+          return;
+        }
+
+        const dx = goalX - u.x;
+        const dy = goalY - u.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) return;
+
+        const nextX = u.x + (dx / dist) * step;
+        let nextY = u.y + (dy / dist) * step;
+
+        const crossesRiver =
+          (u.y >= RIVER_BOTTOM && nextY < RIVER_BOTTOM) ||
+          (u.y <= RIVER_TOP && nextY > RIVER_TOP);
+
+        if (crossesRiver && !isUnitSupportedOnBridge(u, radiusMargin)) {
+          // Clamp strictly on the bank and slide horizontally onto the bridge without freezing.
+          nextY = u.y >= RIVER_BOTTOM ? RIVER_BOTTOM : RIVER_TOP;
+          const slideDir = Math.sign(bridgeCenterX - u.x) || (goalX >= u.x ? 1 : -1);
+          u.x = Math.max(24, Math.min(WORLD_W - 24, u.x + slideDir * step * 1.15));
+          u.y = nextY;
+        } else {
+          u.x = nextX;
+          u.y = nextY;
+        }
+      }
+
+      // ============================================================
+      // 7. Bot AI v2 (independent FIFO queue, cooldown, counters)
+      // ============================================================
+      function updateBotAnalysisUI(leftThreat, rightThreat) {
+        const estEl = document.getElementById('aiElixirEst');
+        const pEstEl = document.getElementById('playerElixirEst');
+        const threatEl = document.getElementById('aiThreatText');
+        if (estEl) estEl.textContent = enemyElixir.toFixed(1);
+        if (pEstEl) pEstEl.textContent = playerEstimatedElixir.toFixed(1);
+        if (threatEl) threatEl.textContent = `${leftThreat.toFixed(1)} / ${rightThreat.toFixed(1)}`;
+      }
+
+      function scoreCounter(c, group) {
+        const n = group.length;
+        const hp = group.reduce((a, u) => a + u.hp, 0);
+        const incoming = group.reduce((a, u) => a + (u.targetBuildingsOnly && c.type !== 'building' ? 0 : u.dmg / u.atkCd), 0) || 1;
+        const count = c.count || 1;
+        // Overkill is wasted; area damage hits several enemies at once
+        const perHit = Math.min(c.dmg, hp / n) * (c.splash ? Math.min(n, 4) : 1);
+        const killTime = hp / (perHit / c.atkCd * count);
+        let liveTime = c.hp * count / incoming;
+        if (group.some((u) => u.splash) && count > 1) liveTime /= count;
+        if (c.range > Math.max(...group.map((u) => u.range)) + 40) liveTime *= 2;
+        if (c.type === 'building' && group.some((u) => u.targetBuildingsOnly)) liveTime *= 1.6;
+        return Math.min(2, liveTime / killTime);
+      }
+
+      function spellValue(c, x, y) {
+        let value = 0;
+        for (const u of units) {
+          if (u.side !== 'player' || u.hp <= 0 || !(u.age >= 2) || (c.id === 'quake' && u.flying) || Math.hypot(u.x - x, u.y - y) > c.radius + u.radius) continue;
+          const dmg = u.isSkeleton ? (c.skeletonBonusDmg || c.dmg) : c.dmg;
+          value += Math.min(1, dmg / u.hp) * CARDS[u.cardId].cost / (CARDS[u.cardId].count || 1);
+        }
+        return value;
+      }
+
+      function updateAI(dt) {
+        const cfg = DIFF_CONFIG[difficulty] || DIFF_CONFIG.pro;
+        const reaction = { beginner: 1.6, pro: 0.8, legend: 0.45 }[difficulty];
+        const noise = { beginner: 0.7, pro: 0.2, legend: 0.05 }[difficulty];
+        enemyDeployCooldown = Math.max(0, enemyDeployCooldown - dt);
+        aiTimer -= dt;
+
+        let leftThreat = 0;
+        let rightThreat = 0;
+        for (const u of units) {
+          if (u.side !== 'player' || u.hp <= 0) continue;
+          u.age = (u.age || 0) + dt;
+          u.answered = Math.max(0, (u.answered || 0) - dt);
+          const w = u.hp / 600 + u.dmg / 140;
+          if (u.x < WORLD_W * 0.5) leftThreat += w; else rightThreat += w;
+        }
+        updateBotAnalysisUI(leftThreat, rightThreat);
+        if (aiTimer > 0 || enemyDeployCooldown > 0) return;
+        aiTimer = cfg.thinkInterval * 0.35;
+
+        const hand = botHand.map((id, slot) => ({ id, slot, c: CARDS[id] })).filter((h) => enemyElixir >= h.c.cost);
+        const play = (h, x, y, state, text) => {
+          if (!deployCard('enemy', h.id, h.slot, x, y)) return false;
+          setAiStatus(state, text);
+          return true;
+        };
+
+        // Siege bow: weigh every card in hand, no fixed answer
+        const xb = buildings.find((b) => b.side === 'player' && ['xbow', 'mortar'].includes(b.cardId));
+        if (xb && !(xb.answered > matchTime)) {
+          const value = ({ c }) => (c.type === 'spell' ? c.dmg * (c.id === 'quake' ? 10 : 1) / xb.hp : c.type === 'unit' ? Math.min(2, (c.hp * (c.count || 1) / 1500) + c.dmg * (c.count || 1) / c.atkCd / 300) : 0) / c.cost * (1 + Math.random() * noise);
+          const h = [...hand].sort((a, b) => value(b) - value(a))[0];
+          if (h && value(h) > 0.08 && play(h, xb.x, h.c.type === 'spell' ? xb.y : RIVER_TOP - 22, 'كسر الحصار', `رد البوت بـ ${h.c.name}`)) { xb.answered = matchTime - 6; return; }
+        }
+
+        // Threats the bot has had time to notice, most urgent first
+        const seen = units.filter((u) => u.side === 'player' && u.hp > 0 && u.age >= reaction && !u.answered && u.y < 560);
+        let group = null;
+        let best = 0;
+        for (const a of seen) {
+          const g = seen.filter((u) => Math.hypot(u.x - a.x, u.y - a.y) <= 70);
+          const worth = g.reduce((s, u) => s + CARDS[u.cardId].cost / (CARDS[u.cardId].count || 1), 0) * (a.y < RIVER_BOTTOM ? 2 : 1);
+          if (worth > best) { best = worth; group = g; }
+        }
+
+        if (group && best >= 1.5) {
+          const x = group.reduce((s, u) => s + u.x, 0) / group.length;
+          const y = group.reduce((s, u) => s + u.y, 0) / group.length;
+          let choice = null;
+          for (const h of hand) {
+            let score;
+            if (h.c.type === 'spell') {
+              const v = spellValue(h.c, x, y);
+              score = v >= h.c.cost * 0.6 ? v / h.c.cost : 0;
+            } else {
+              const reach = h.c.type === 'building' ? h.id === 'tesla' : hitsAir(h.c);
+              score = h.id === 'xbow' || h.id === 'mortar' || h.c.targetBuildingsOnly || (!reach && group.every((u) => u.flying)) ? 0 : scoreCounter(h.c, group) * 3 / h.c.cost;
+            }
+            score *= 1 + (Math.random() - 0.5) * noise;
+            if (score > 0.25 && (!choice || score > choice.score)) choice = { ...h, score };
+          }
+          if (choice) {
+            let px = x, py = y;
+            if (choice.c.type === 'building') { px = x < 225 ? 165 : 285; py = 285; }
+            else if (choice.c.type !== 'spell') {
+              py = Math.max(40, Math.min(RIVER_TOP - 22, y - (choice.c.range > 100 ? 100 : 25)));
+              px = Math.max(44, Math.min(WORLD_W - 44, x));
+            }
+            if (play(choice, px, py, 'دفاع ذكي', `رد البوت بـ ${choice.c.name}`)) {
+              group.forEach((u) => { u.answered = 3; });
+            }
+            return;
+          }
+        }
+
+        // Finish off a weak tower with a spell
+        for (const h of hand) {
+          if (h.c.type !== 'spell') continue;
+          const t = towers.find((t) => t.side === 'player' && t.hp > 0 && t.hp <= h.c.dmg * h.c.towerFactor);
+          if (t && play(h, t.x, t.y, 'ضربة قاضية', `أنهى البوت برجك بـ ${h.c.name}`)) return;
+        }
+
+        // Spare elixir: throw a damage spell at the weakest tower
+        if (enemyElixir >= 9 && Math.random() < 0.25) {
+          const h = hand.find((h) => h.c.type === 'spell' && h.c.dmg > 0);
+          const t = towers.filter((t) => t.side === 'player' && t.hp > 0).sort((a, b) => a.hp - b.hp)[0];
+          if (h && t && play(h, t.x, t.y, 'ضغط', `رمى البوت ${h.c.name} على برجك`)) return;
+        }
+
+        const keg = hand.find((h) => h.id === 'barrel');
+        const weak = towers.filter((t) => t.side === 'player' && t.hp > 0).sort((a, b) => a.hp - b.hp)[0];
+        if (keg && weak && enemyElixir >= 6 && play(keg, weak.x, weak.y, 'مباغتة', 'رمى البوت برميل الغيلان')) return;
+        const ice = hand.find((h) => h.id === 'freeze');
+        if (ice && group && best >= 4 && play(ice, group[0].x, group[0].y, 'تجميد', 'جمّد البوت جنودك')) return;
+        const flask = hand.find((h) => h.id === 'rage' || h.id === 'heal');
+        const pushing = units.filter((u) => u.side === 'enemy' && u.y > RIVER_TOP - 40);
+        if (flask && pushing.length >= 2 && play(flask, pushing[0].x, pushing[0].y, 'غضب', 'رمى البوت قارورة الغضب')) return;
+
+        // Attack once enough elixir is saved, on the weaker side
+        if (enemyElixir < (difficulty === 'legend' ? 7 : 8)) return;
+        const bow = hand.find((h) => ['xbow', 'mortar'].includes(h.id));
+        if (bow && play(bow, Math.random() < 0.5 ? 105 : 345, RIVER_TOP - 6, 'حصار', 'نصب البوت برج القوس')) return;
+        const troops = hand.filter((h) => h.c.type === 'unit').sort((a, b) => b.c.hp - a.c.hp);
+        if (!troops.length) return;
+        const hpOf = (id) => Math.max(0, towers.find((t) => t.id === id).hp);
+        const lx = hpOf('p-left') <= hpOf('p-right') ? 105 : 345;
+        const front = units.find((u) => u.side === 'enemy' && u.targetBuildingsOnly);
+        const h = front ? troops[troops.length - 1] : troops[0];
+        play(h, front ? front.x : lx, front ? Math.max(40, front.y - 60) : (h.c.hp > 2000 ? 130 : 300), 'هجوم', `هجوم البوت بـ ${h.c.name}`);
+      }
+
+      // Units push each other and walk around towers and buildings
+      function resolveCollisions() {
+        const free = (u, x, y) => u.flying || y <= RIVER_TOP || y >= RIVER_BOTTOM || BRIDGES.some((b) => x >= b.x + 3 && x <= b.x + b.w - 3);
+        const move = (u, dx, dy) => {
+          const x = Math.max(16, Math.min(WORLD_W - 16, u.x + dx));
+          const y = Math.max(16, Math.min(WORLD_H - 16, u.y + dy));
+          if (free(u, x, y)) { u.x = x; u.y = y; }
+        };
+        for (let i = 0; i < units.length; i++) {
+          const a = units[i];
+          for (let j = i + 1; j < units.length; j++) {
+            const b = units[j];
+            if (!a.flying !== !b.flying) continue;
+            const dx = b.x - a.x || 0.1, dy = b.y - a.y;
+            const d = Math.hypot(dx, dy);
+            const over = (a.radius + b.radius) * 0.65 - d;
+            if (over <= 0) continue;
+            const share = b.radius ** 2 / (a.radius ** 2 + b.radius ** 2);
+            move(a, -dx / d * over * share, -dy / d * over * share);
+            move(b, dx / d * over * (1 - share), dy / d * over * (1 - share));
+          }
+          for (const o of [...towers, ...buildings]) {
+            if (o.hp <= 0 || a.flying) continue;
+            const dx = a.x - o.x || 0.1, dy = a.y - o.y;
+            const d = Math.hypot(dx, dy);
+            const over = o.radius + a.radius * 0.6 - d;
+            if (over <= 0) continue;
+            const nx = dx / d, ny = dy / d;
+            const g = a.lockedTarget || o;
+            const side = Math.sign(-ny * (g.x - a.x) + nx * (g.y - a.y)) || 1;
+            move(a, nx * over - ny * side * over, ny * over + nx * side * over);
+          }
+        }
+      }
+
+      // ============================================================
+      // 8. Simulation loop & safe array cleanup
+      // ============================================================
+      function updateElixirAndTimers(dt) {
+        const rate = matchTime <= 60 ? 0.68 : 0.36;
+        const diffCfg = DIFF_CONFIG[difficulty] || DIFF_CONFIG.pro;
+        playerElixir = Math.min(10, playerElixir + dt * rate);
+        enemyElixir = Math.min(10, enemyElixir + dt * rate * diffCfg.elixirMult);
+        playerEstimatedElixir = Math.min(10, playerEstimatedElixir + dt * rate);
+        matchTime = Math.max(0, matchTime - dt);
+
+        const mins = Math.floor(matchTime / 60);
+        const secs = Math.floor(matchTime % 60);
+        const timerEl = document.getElementById('matchTimer');
+        if (timerEl) timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        updateElixirUI();
+      }
+
+      function finishMatch(playerWon, reason) {
+        if (gameState === 'ended') return;
+        gameState = 'ended';
+        SoundFX.matchEnd(!!playerWon);
+        const overlay = document.getElementById('endOverlay');
+        const emoji = document.getElementById('endEmoji');
+        const title = document.getElementById('endTitle');
+        const sub = document.getElementById('endSubtitle');
+        if (emoji) emoji.textContent = playerWon ? '🏆' : '💥';
+        if (title) {
+          title.textContent = playerWon === null ? 'تعادل' : (playerWon ? 'انتصار!' : 'هزيمة');
+          title.className = `text-2xl font-black ${playerWon ? 'text-amber-300' : 'text-rose-400'}`;
+        }
+        if (sub) sub.textContent = reason + leagueResult(playerWon) + ' | تشكيلة الخصم: ' + botDeck.map((id) => CARDS[id].name).join('، ');
+        if (overlay) overlay.classList.remove('hidden');
+      }
+
+      function finishMatchByTime() {
+        if (playerCrowns > enemyCrowns) finishMatch(true, 'تفوقت بعدد التيجان عند انتهاء الوقت.');
+        else if (enemyCrowns > playerCrowns) finishMatch(false, 'تفوق البوت بعدد التيجان عند انتهاء الوقت.');
+        else {
+          const pHp = towers.filter((t) => t.side === 'player' && t.hp > 0).reduce((s, t) => s + t.hp, 0);
+          const eHp = towers.filter((t) => t.side === 'enemy' && t.hp > 0).reduce((s, t) => s + t.hp, 0);
+          finishMatch(null, 'انتهى الوقت بتعادل التيجان.');
+        }
+      }
+
+      function updateSimulation(dt) {
+        const safeDt = Math.max(0, Math.min(0.1, (Number(dt) || 0) * speedMult));
+        if (gameState !== 'playing' || paused) return;
+
+        updateElixirAndTimers(safeDt);
+        if (matchTime <= 0) {
+          if (!overtime && playerCrowns === enemyCrowns) {
+            overtime = true; matchTime = 60;
+            addFloatingText(225, 400, 'وقت إضافي! أول برج يحسم', '#fde047');
+          } else { finishMatchByTime(); return; }
+        }
+        if (overtime && playerCrowns !== enemyCrowns) { finishMatch(playerCrowns > enemyCrowns, 'حُسمت في الوقت الإضافي.'); return; }
+
+        try {
+          updateAI(safeDt);
+        } catch (err) {
+          showErrorBanner('خطأ في ذكاء البوت: ' + (err && err.message ? err.message : err));
+        }
+
+        // Towers (both sides)
+        for (const t of towers) {
+          if (t.hp <= 0) continue;
+          if (t.frozen > 0) { t.frozen -= safeDt; continue; }
+          if (t.isKing && !t.awake) {
+            if (t.hp < t.maxHp || towers.some((o) => o.side === t.side && !o.isKing && o.hp <= 0)) t.awake = true;
+            else continue;
+          }
+          t.cooldown = Math.max(0, t.cooldown - safeDt);
+          t.recoil = Math.max(0, t.recoil - safeDt * 18);
+          t.muzzleFlash = Math.max(0, t.muzzleFlash - safeDt * 10);
+          t.hitFlash = Math.max(0, t.hitFlash - safeDt * 7);
+          const target = keepTarget(t, true);
+          if (target) {
+            const desired = Math.atan2(target.y - t.y, target.x - t.x);
+            t.turretAngle = rotateAngleToward(t.turretAngle, desired, safeDt * 7.5);
+            if (t.cooldown <= 0) {
+              t.cooldown = t.isKing ? 1.05 : 0.85;
+              t.recoil = 4.5;
+              t.muzzleFlash = 1;
+              SoundFX.towerShot();
+              projectiles.push({
+                side: t.side,
+                x: t.x + Math.cos(t.turretAngle) * 14,
+                y: t.y + Math.sin(t.turretAngle) * 14,
+                target,
+                speed: 310,
+                dmg: t.dmg,
+                color: t.side === 'player' ? '#38bdf8' : '#fb7185',
+                radius: 4.5,
+                splash: 0,
+                slow: 0,
+                stun: 0
+              });
+            }
+          }
+        }
+
+        // Defensive buildings (Cannon & Tesla, both sides)
+        for (const b of buildings) {
+          if (b.hp <= 0) continue;
+          if (b.deploy > 0) { b.deploy -= safeDt; continue; }
+          b.hp -= b.decayPerSec * safeDt;
+          if (b.frozen > 0) { b.frozen -= safeDt; continue; }
+          if (b.cardId === 'inferno') {
+            const tg = keepTarget(b, true);
+            if (tg !== b.beam) { b.beam = tg; b.ramp = 0; }
+            if (tg) {
+              b.ramp += safeDt;
+              b.turretAngle = Math.atan2(tg.y - b.y, tg.x - b.x);
+              tg.hp -= b.dmg * (b.ramp < 1.2 ? 1 : b.ramp < 2.4 ? 3 : 8) * safeDt;
+              tg.hitFlash = 0.2;
+            }
+            continue;
+          }
+          b.cooldown = Math.max(0, b.cooldown - safeDt);
+          b.recoil = Math.max(0, b.recoil - safeDt * 18);
+          b.muzzleFlash = Math.max(0, b.muzzleFlash - safeDt * 11);
+          b.hitFlash = Math.max(0, b.hitFlash - safeDt * 7);
+          if (b.hp <= 0) continue;
+
+          const target = keepTarget(b, b.cardId === 'tesla');
+          b.poppedUp = !b.hiddenWhenIdle || !!target;
+
+          if (target) {
+            const desired = Math.atan2(target.y - b.y, target.x - b.x);
+            b.turretAngle = rotateAngleToward(b.turretAngle, desired, safeDt * 9);
+            if (b.cooldown <= 0) {
+              b.cooldown = b.atkCd;
+              b.recoil = 5.8;
+              b.muzzleFlash = 1;
+              if (b.cardId === 'tesla') {
+                SoundFX.tesla();
+                effects.push({ type: 'arc', x1: b.x, y1: b.y - 14, x2: target.x, y2: target.y, life: 0.2, maxLife: 0.2 });
+                target.hp -= b.dmg;
+                if (typeof target.hitFlash === 'number') target.hitFlash = 1;
+                if (typeof target.stunTimer === 'number' && b.stun > 0) {
+                  target.stunTimer = Math.max(target.stunTimer, b.stun);
+                }
+                addFloatingText(target.x, target.y - 14, `-${b.dmg}`, '#38bdf8');
+              } else {
+                SoundFX[b.cardId === 'xbow' ? 'bow' : 'cannonShot']();
+                projectiles.push({
+                  side: b.side,
+                  x: b.x + Math.cos(b.turretAngle) * 16,
+                  y: b.y + Math.sin(b.turretAngle) * 16,
+                  target,
+                  speed: b.cardId === 'mortar' ? 170 : 320,
+                  ground: b.cardId === 'mortar',
+                  dmg: b.dmg,
+                  color: '#e2e8f0',
+                  radius: 5.2,
+                  splash: b.cardId === 'mortar' ? 45 : 0,
+                  slow: 0,
+                  stun: 0
+                });
+              }
+            }
+          }
+        }
+
+        // Units with target lock & hidden aggroRange
+        for (const u of units) {
+          if (u.hp <= 0) continue;
+          if (u.deploy > 0) { u.deploy -= safeDt; continue; }
+          if (u.baseDmg === undefined) { u.baseDmg = u.dmg; u.baseSpeed = u.speed; }
+          const angry = u.rageTimer > 0;
+          u.rageTimer = Math.max(0, (u.rageTimer || 0) - safeDt);
+          const boost = u.charger && u.run > 1.3 ? 2 : 1;
+          u.dmg = Math.round(u.baseDmg * (angry ? 1.3 : 1) * boost);
+          u.speed = u.baseSpeed * (angry ? 1.35 : 1) * boost;
+          u.reveal = Math.max(0, (u.reveal || 0) - safeDt);
+          if (u.healer) for (const o of units) if (o.side === u.side && o.hp > 0 && Math.hypot(o.x - u.x, o.y - u.y) < 70) o.hp = Math.min(o.maxHp, o.hp + 45 * safeDt);
+          if (u.summon && (u.sumT = (u.sumT ?? 1) - safeDt) <= 0) { u.sumT = 5; spawnUnit(u.side, 'skelly', u.x, u.y); }
+          u.atkTimer = Math.max(0, u.atkTimer - safeDt);
+          u.targetLockTimer = Math.max(0, u.targetLockTimer - safeDt);
+          u.slowTimer = Math.max(0, u.slowTimer - safeDt);
+          u.stunTimer = Math.max(0, u.stunTimer - safeDt);
+          u.swingAnim = Math.max(0, u.swingAnim - safeDt * 4);
+          u.hitFlash = Math.max(0, u.hitFlash - safeDt * 7.5);
+
+          if (u.stunTimer > 0) continue;
+
+          let target = u.lockedTarget;
+          const engaged = u.engaged && target && target.hp > 0 && Math.hypot(target.x - u.x, target.y - u.y) <= u.range + (target.radius || 14) + 12;
+          if (!engaged) {
+            u.engaged = false;
+            target = u.lockedTarget = findNearestEnemyTarget(u.side, u.x, u.y, 9999, u.targetBuildingsOnly, u.air);
+          }
+
+          if (!target) continue;
+          const dx = target.x - u.x;
+          const dy = target.y - u.y;
+          const dist = Math.hypot(dx, dy);
+          u.facing = Math.atan2(dy, dx);
+
+          if (dist <= u.range + (target.radius || 14)) {
+            u.engaged = true;
+            u.run = 0; u.reveal = 2;
+            if (u.kamikaze) {
+              applySplash(u.side, u.x, u.y, 45, u.dmg, 0, false);
+              effects.push({ type: 'splash', x: u.x, y: u.y, radius: 45, life: 0.3, maxLife: 0.3 });
+              u.hp = 0; continue;
+            }
+            if (u.atkTimer <= 0) {
+              u.atkTimer = u.atkCd;
+              u.swingAnim = 1;
+              if (u.weapon === 'rock') {
+                const a = Math.atan2(target.y - u.y, target.x - u.x);
+                pending.push({ cardId: 'rock', side: u.side, x: u.x, y: u.y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, dmg: u.dmg, hit: new Set(), t: 0 });
+                SoundFX.cannonShot();
+              } else if (u.weapon === 'chain') {
+                SoundFX.tesla();
+                let from = u;
+                [target, ...[...units, ...towers, ...buildings].filter((o) => o !== target && o.hp > 0 && isEnemySide(u.side, o.side) && Math.hypot(o.x - target.x, o.y - target.y) < 80).slice(0, 2)].forEach((o) => {
+                  effects.push({ type: 'arc', x1: from.x, y1: from.y - 14, x2: o.x, y2: o.y, life: 0.25, maxLife: 0.25 });
+                  o.hp -= u.dmg; o.hitFlash = 1; o.stunTimer = 0.4; from = o;
+                });
+              } else if (u.weapon === 'bow' || u.weapon === 'fire' || u.weapon === 'ice' || u.weapon === 'bolt') {
+                SoundFX[u.weapon === 'bow' ? 'bow' : (u.weapon === 'bolt' ? 'gun' : 'magic')]();
+                projectiles.push({
+                  side: u.side,
+                  x: u.x,
+                  y: u.y - 6,
+                  target,
+                  speed: 270,
+                  dmg: u.dmg,
+                  color: u.weapon === 'fire' ? '#fb923c' : (u.weapon === 'ice' ? '#38bdf8' : '#fde047'),
+                  radius: u.splash > 0 ? 6 : 3.8,
+                  splash: u.splash || 0,
+                  slow: u.slow || 0,
+                  stun: 0
+                });
+              } else {
+                SoundFX[u.weapon === 'fist' ? 'hit' : 'sword']();
+                if (u.splash > 0) {
+                  effects.push({ type: 'splash', x: u.x, y: u.y, radius: u.splash, life: 0.22, maxLife: 0.22 });
+                  applySplash(u.side, u.x, u.y, u.splash, u.dmg, 0, false);
+                } else {
+                  target.hp -= u.dmg;
+                  if (typeof target.hitFlash === 'number') target.hitFlash = 1;
+                }
+                addFloatingText(target.x, target.y - 16, `-${u.dmg}`, '#fef08a');
+              }
+            }
+          } else {
+            const slowMult = u.slowTimer > 0 ? 0.58 : 1;
+            const step = u.speed * slowMult * safeDt;
+            moveUnitRespectingRiver(u, target.x, target.y, step);
+            u.walkPhase += safeDt * 9;
+            u.run = (u.run || 0) + safeDt;
+          }
+        }
+
+        resolveCollisions();
+        updatePending(safeDt);
+
+        // Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          if (!p.target || p.target.hp <= 0) {
+            projectiles.splice(i, 1);
+            continue;
+          }
+          const dx = p.target.x - p.x;
+          const dy = p.target.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= p.speed * safeDt + 8) {
+            if (p.splash > 0) {
+              applySplash(p.side, p.target.x, p.target.y, p.splash, p.dmg, p.slow, !p.ground);
+              effects.push({ type: 'splash', x: p.target.x, y: p.target.y, radius: p.splash, life: 0.25, maxLife: 0.25 });
+            } else {
+              p.target.hp -= p.dmg;
+              if (typeof p.target.hitFlash === 'number') p.target.hitFlash = 1;
+              if (p.slow > 0 && typeof p.target.slowTimer === 'number') {
+                p.target.slowTimer = Math.max(p.target.slowTimer, 2.2);
+              }
+            }
+            projectiles.splice(i, 1);
+          } else {
+            p.x += (dx / dist) * p.speed * safeDt;
+            p.y += (dy / dist) * p.speed * safeDt;
+          }
+        }
+
+        for (const u of units) if (u.frost && u.hp <= 0) {
+          effects.push({ type: 'splash', x: u.x, y: u.y, radius: 80, life: 0.4, maxLife: 0.4 });
+          for (const o of units) if (o.side !== u.side && Math.hypot(o.x - u.x, o.y - u.y) < 80) o.slowTimer = 3;
+        }
+        units = units.filter((u) => u.hp > 0);
+        buildings = buildings.filter((b) => b.hp > 0);
+
+        for (const t of towers) {
+          if (t.active && t.hp <= 0) {
+            t.active = false;
+            SoundFX.crown();
+            screenShake = Math.max(screenShake, 12);
+            effects.push({ type: 'fireball', x: t.x, y: t.y, radius: 75, life: 0.6, maxLife: 0.6 });
+            spawnBurstParticles(t.x, t.y, '#fbbf24', 18);
+            if (t.side === 'enemy') {
+              playerCrowns += t.isKing ? 3 : 1;
+              updateCrownsUI();
+              if (t.isKing) finishMatch(true, 'دمّرت برج الملك للخصم!');
+            } else {
+              enemyCrowns += t.isKing ? 3 : 1;
+              updateCrownsUI();
+              if (t.isKing) finishMatch(false, 'تم تدمير برج الملك الخاص بك.');
+            }
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          if (!pt) { particles.splice(i, 1); continue; }
+          pt.x += pt.vx * safeDt;
+          pt.y += pt.vy * safeDt;
+          pt.life -= safeDt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = effects.length - 1; i >= 0; i--) {
+          const ef = effects[i];
+          if (!ef) { effects.splice(i, 1); continue; }
+          ef.life -= safeDt;
+          if (ef.life <= 0) effects.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          if (!ft) { floatingTexts.splice(i, 1); continue; }
+          ft.life -= safeDt;
+          ft.y -= safeDt * 26;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+      }
+
+      // ============================================================
+      // 9. 2.5D Canvas Rendering
+      // ============================================================
+      function resizeCanvas() {
+        const wrap = document.getElementById('arenaWrap');
+        if (!wrap || !canvas) return;
+        const rect = wrap.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+
+      function drawArena() {
+        if (!ctx) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        for (let y = 0; y < WORLD_H; y += 30) for (let x = 0; x < WORLD_W; x += 30) {
+          ctx.fillStyle = ((x + y) / 30) % 2 ? '#7c9a5a' : '#86a562';
+          ctx.fillRect(x, y, 30, 30);
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, 30, 2);
+          ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(x, y + 28, 30, 2);
+        }
+        for (const x of [105, 345]) for (let y = 70; y < WORLD_H - 70; y += 22) {
+          ctx.fillStyle = '#c8aa76'; ctx.fillRect(x - 19, y, 38, 20);
+          ctx.fillStyle = '#dcc290'; ctx.fillRect(x - 19, y, 38, 3);
+        }
+        for (const x of [0, WORLD_W - 12]) for (let y = 0; y < WORLD_H; y += 24) {
+          ctx.fillStyle = '#57534e'; ctx.fillRect(x, y, 12, 22);
+          ctx.fillStyle = '#a8a29e'; ctx.fillRect(x, y, 12, 5);
+        }
+        ctx.fillStyle = '#57534e'; ctx.fillRect(0, RIVER_TOP - 5, WORLD_W, RIVER_BOTTOM - RIVER_TOP + 10);
+        ctx.fillStyle = '#0ea5e9'; ctx.fillRect(0, RIVER_TOP, WORLD_W, RIVER_BOTTOM - RIVER_TOP);
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
+        for (let x = (performance.now() / 60) % 45 - 45; x < WORLD_W; x += 45) {
+          ctx.beginPath(); ctx.arc(x, (RIVER_TOP + RIVER_BOTTOM) / 2 - 3, 9, 0.5, 2.6); ctx.stroke();
+        }
+        for (const b of BRIDGES) {
+          const h = b.bottom - b.top;
+          for (let py = b.top; py < b.bottom - 1; py += 9) {
+            ctx.fillStyle = '#a16207'; ctx.fillRect(b.x, py, b.w, 8);
+            ctx.fillStyle = '#ca8a04'; ctx.fillRect(b.x, py, b.w, 2);
+          }
+          for (const px of [b.x - 4, b.x + b.w - 4]) {
+            ctx.fillStyle = '#451a03'; ctx.fillRect(px, b.top - 6, 8, h + 12);
+            ctx.fillStyle = '#d6d3d1'; ctx.fillRect(px, b.top - 9, 8, 7); ctx.fillRect(px, b.bottom + 2, 8, 7);
+          }
+        }
+
+        if (selectedHandIndex >= 0) {
+          const id = playerHand[selectedHandIndex];
+          const c = CARDS[id];
+          if (c && c.type !== 'spell') {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+            ctx.fillRect(14, RIVER_BOTTOM + 6, WORLD_W - 28, WORLD_H - RIVER_BOTTOM - 22);
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.7)';
+            ctx.setLineDash([6, 6]);
+            ctx.strokeRect(14, RIVER_BOTTOM + 6, WORLD_W - 28, WORLD_H - RIVER_BOTTOM - 22);
+            ctx.setLineDash([]);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawTowers() {
+        if (!ctx) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        for (const t of towers) {
+          if (!t.active) continue;
+          const isPlayer = t.side === 'player';
+          const baseColor = isPlayer ? '#1d4ed8' : '#b91c1c';
+          const darkColor = isPlayer ? '#1e3a8a' : '#7f1d1d';
+          const trimColor = isPlayer ? '#60a5fa' : '#f87171';
+
+          const r = t.radius, x = t.x, y = t.y;
+          const stone = t.hitFlash > 0.25 ? '#ffffff' : '#a8a29e';
+          ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x + 4, y + r, r + 10, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 2.5;
+          blob(stone, [[x - r - 5, y + r + 6], [x - r + 1, y - 4], [x + r - 1, y - 4], [x + r + 5, y + r + 6]]);
+          ctx.fillStyle = '#78716c';
+          for (let j = 0; j < 3; j++) for (let i = -1; i <= 1; i++) ctx.fillRect(x + i * 14 - 6 + (j % 2) * 6, y + j * 9, 10, 2);
+          blob(baseColor, [[x - 8, y + 4], [x + 8, y + 4], [x + 8, y + r], [x, y + r + 6], [x - 8, y + r]]);
+          ctx.fillStyle = '#fde047';
+          for (let i = 0; i < towerLevel; i++) ctx.fillRect(x - towerLevel * 3.5 + i * 7 + 1, y + 10, 5, 5);
+          blob(darkColor, [[x - r - 2, y - r + 4], [x + r + 2, y - r + 4], [x + r + 2, y], [x - r - 2, y]]);
+          for (let i = -2; i <= 2; i++) blob(stone, [[x + i * r * 0.46 - 5, y - 3], [x + i * r * 0.46 - 5, y + 6], [x + i * r * 0.46 + 5, y + 6], [x + i * r * 0.46 + 5, y - 3]]);
+          if (t.isKing) for (const d of [-1, 1]) {
+            ctx.fillStyle = '#44403c'; ctx.fillRect(x + d * r - 1.5, y - r - 14, 3, 22);
+            blob(trimColor, [[x + d * r, y - r - 14], [x + d * (r + 17), y - r - 9], [x + d * r, y - r - 3]]);
+          }
+          ctx.save();
+          ctx.translate(x, y - r * 0.45);
+          ctx.rotate(t.turretAngle);
+          ctx.translate(-t.recoil, 0);
+          if (t.isKing) {
+            blob('#374151', [[-12, -9], [20, -7], [20, 7], [-12, 9]]);
+            blob('#111827', [[18, -9], [26, -9], [26, 9], [18, 9]]);
+            orb('#b45309', -6, 0, 9);
+          } else {
+            orb(trimColor, 0, 0, 9);
+            orb('#fcd9b6', 2, 0, 5);
+            ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(7, 0, 11, -1.3, 1.3); ctx.stroke();
+          }
+          if (t.muzzleFlash > 0.2) orb('#fef08a', t.isKing ? 30 : 20, 0, 6 * t.muzzleFlash);
+          ctx.restore();
+
+          const pct = Math.max(0, t.hp / t.maxHp);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(t.x - 25, t.y - t.radius - 15, 50, 6);
+          ctx.fillStyle = isPlayer ? '#38bdf8' : '#fb7185';
+          ctx.fillRect(t.x - 25, t.y - t.radius - 15, 50 * pct, 6);
+        }
+        ctx.restore();
+      }
+
+      function drawBuildings() {
+        if (!ctx) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        for (const b of buildings) {
+          if (b.hp <= 0) continue;
+          ctx.fillStyle = 'rgba(0,0,0,0.36)';
+          ctx.beginPath();
+          ctx.ellipse(b.x, b.y + 11, b.radius + 5, 9.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (b.cardId === 'inferno' && b.beam && b.beam.hp > 0) {
+            ctx.strokeStyle = b.ramp < 1.2 ? '#fde047' : b.ramp < 2.4 ? '#fb923c' : '#ef4444';
+            ctx.lineWidth = b.ramp < 1.2 ? 2 : b.ramp < 2.4 ? 4.5 : 8;
+            ctx.beginPath(); ctx.moveTo(b.x, b.y - 26); ctx.lineTo(b.beam.x, b.beam.y); ctx.stroke();
+          }
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.scale(b.radius / 16, b.radius / 16);
+          paintBuilding(ctx, b.cardId, { team: b.side === 'player' ? '#2563eb' : '#dc2626', angle: b.turretAngle, recoil: b.recoil, flash: b.muzzleFlash, hit: b.hitFlash > 0.25, hidden: b.cardId === 'tesla' && !b.poppedUp, t: performance.now() / 1000 });
+          ctx.restore();
+
+          const pct = Math.max(0, b.hp / b.maxHp);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(b.x - 20, b.y - b.radius - 13, 40, 5);
+          ctx.fillStyle = b.side === 'player' ? '#38bdf8' : '#fb7185';
+          ctx.fillRect(b.x - 20, b.y - b.radius - 13, 40 * pct, 5);
+        }
+        ctx.restore();
+      }
+
+      function blob(color, pts) {
+        ctx.fillStyle = color; ctx.beginPath();
+        pts.forEach(([a, b], i) => ctx[i ? 'lineTo' : 'moveTo'](a, b));
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      function orb(color, x, y, r) {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (r >= 4) { ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, Math.PI * 2); ctx.fill(); }
+      }
+
+      // Small deploy clock: one full turn in 2 seconds
+      function drawClock(x, y, k) {
+        const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, k);
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 7, -Math.PI / 2, end); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(end) * 7, y + Math.sin(end) * 7); ctx.stroke();
+      }
+
+      function drawUnits() {
+        if (!ctx) return;
+        ctx.save();
+        ctx.scale(canvas.width / WORLD_W, canvas.height / WORLD_H);
+        for (const u of [...units].sort((a, b) => (a.flying - b.flying) || (a.y - b.y))) {
+          if (u.hp <= 0) continue;
+          const id = u.cardId, t = performance.now() / 1000, step = Math.sin(u.walkPhase) * 3;
+          const team = u.side === 'player' ? '#2563eb' : '#dc2626';
+          const main = u.hitFlash > 0.25 ? '#ffffff' : (u.rageTimer > 0 ? '#f43f5e' : u.color);
+          if (u.rageTimer > 0) { ctx.fillStyle = 'rgba(244,63,94,0.4)'; ctx.beginPath(); ctx.arc(u.x, u.y - (u.flying ? 20 : 0), u.radius * 1.5, 0, Math.PI * 2); ctx.fill(); }
+          const k = u.radius / 12;
+          const lift = u.flying ? 20 + Math.sin(t * 5 + u.walkPhase) * 3 : 0;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(u.x, u.y + 9 * k, 11 * k, 4 * k, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = team; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.save();
+          ctx.translate(u.x, u.y - lift);
+          ctx.scale(k * 1.15 * (Math.cos(u.facing) < -0.2 ? -1 : 1), k * 1.15);
+          if (u.charger && u.run > 1.3) { ctx.fillStyle = 'rgba(214,190,150,0.7)'; for (const d of [18, 27, 35]) { ctx.beginPath(); ctx.arc(-d, 10 - d / 8, 7 - d / 9, 0, 7); ctx.fill(); } }
+          if (u.stealth && !(u.reveal > 0)) ctx.globalAlpha = 0.4;
+          if (u.healer) { ctx.strokeStyle = 'rgba(74,222,128,0.6)'; ctx.beginPath(); ctx.arc(0, 4, 30, 0, 7); ctx.stroke(); }
+          paint(ctx, id, { team, step, t: t + u.walkPhase * 0.1, swing: Math.sin(u.swingAnim * Math.PI), tint: u.hitFlash > 0.25 ? '#ffffff' : (u.rageTimer > 0 ? '#f43f5e' : null) });
+          ctx.restore();
+          const top = u.y - lift - u.radius * 2.2;
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(u.x - 16, top, 32, 4.5);
+          ctx.fillStyle = u.side === 'player' ? '#4ade80' : '#f87171'; ctx.fillRect(u.x - 16, top, 32 * Math.max(0, u.hp / u.maxHp), 4.5);
+          if (u.deploy > 0) drawClock(u.x, top - 12, 1 - u.deploy / 2);
+        }
+        for (const b of buildings) if (b.hp > 0 && b.deploy > 0) drawClock(b.x, b.y - b.radius - 22, 1 - b.deploy / 2);
+        ctx.restore();
+      }
+
+      function drawProjectiles() {
+        if (!ctx) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+        for (const p of projectiles) {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawEffects() {
+        if (!ctx) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        for (const p of pending) {
+          if (p.cardId === 'rage') {
+            ctx.globalAlpha = Math.min(0.32, p.dur - p.t);
+            ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(p.x, p.y, 110, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.9; ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 3; ctx.stroke();
+            for (let i = 0; i < 9; i++) { const a = i * 2.4; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * (20 + i * 9), p.y + Math.sin(a) * (20 + i * 9) - (p.t * 30 + i * 7) % 24, 3, 0, Math.PI * 2); ctx.stroke(); }
+          } else if (p.cardId === 'rock') {
+            ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 2; orb('#78716c', p.x, p.y, 13);
+            const a = p.t * 14; orb('#57534e', p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
+          } else if (p.cardId === 'aura') {
+            ctx.globalAlpha = 0.3; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+          } else if (p.cardId === 'barrel') {
+            const k = p.t / p.dur;
+            ctx.save(); ctx.translate(p.sx + (p.x - p.sx) * k, p.sy + (p.y - p.sy) * k - Math.sin(k * Math.PI) * 120); ctx.rotate(k * 12);
+            paintSpell(ctx, 'barrel'); ctx.restore();
+          } else if (p.cardId === 'wait') {
+            drawClock(p.x, p.y, p.t / 1.5);
+          } else if (p.cardId === 'fireball') {
+            const k = Math.min(1, p.t / p.dur);
+            ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+            ctx.beginPath(); ctx.arc(p.x, p.y, 66, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+            for (let i = 9; i >= 0; i--) {
+              const q = Math.max(0, k - i * 0.03);
+              const bx = p.sx + (p.x - p.sx) * q, by = p.sy + (p.y - p.sy) * q - Math.sin(q * Math.PI) * 120;
+              ctx.globalAlpha = 1 - i * 0.09;
+              ctx.fillStyle = i > 4 ? '#dc2626' : '#f97316';
+              ctx.beginPath(); ctx.arc(bx, by, 24 - i * 2, 0, Math.PI * 2); ctx.fill();
+              if (i === 0) { ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.fill(); }
+            }
+          } else {
+            ctx.globalAlpha = Math.min(0.75, (p.dur - p.t) * 2);
+            ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 80, 0, Math.PI * 2); ctx.stroke();
+            for (let i = 0; i < 6; i++) {
+              const a = i * Math.PI / 3 + 0.3, g = Math.min(1, 0.4 + p.t);
+              ctx.beginPath(); ctx.moveTo(p.x, p.y);
+              for (let j = 1; j <= 3; j++) { const r = j * 20 * g, w = a + (j % 2 ? 0.2 : -0.1); ctx.lineTo(p.x + Math.cos(w) * r, p.y + Math.sin(w) * r); }
+              ctx.stroke();
+            }
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        for (const pt of particles) {
+          if (!pt || !pt.maxLife) continue;
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const e of effects) {
+          if (!e || !e.maxLife) continue;
+          const alpha = Math.max(0, e.life / e.maxLife);
+          ctx.globalAlpha = alpha;
+          if (e.type === 'arc') {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(e.x1, e.y1);
+            const mx = (e.x1 + e.x2) * 0.5 + (Math.random() - 0.5) * 22;
+            const my = (e.y1 + e.y2) * 0.5 + (Math.random() - 0.5) * 22;
+            ctx.lineTo(mx, my);
+            ctx.lineTo(e.x2, e.y2);
+            ctx.stroke();
+          } else if (e.type === 'zap') {
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            let cy = e.y - 120;
+            ctx.moveTo(e.x, cy);
+            for (let s = 1; s <= 5; s++) {
+              cy += 24;
+              const jx = e.x + (s === 5 ? 0 : (Math.random() - 0.5) * 34);
+              ctx.lineTo(jx, cy);
+            }
+            ctx.stroke();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * (1.15 - alpha * 0.25), 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (e.type === 'arrows') {
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.5;
+            for (let i = -2; i <= 2; i++) {
+              ctx.beginPath();
+              ctx.moveTo(e.x + i * 16 - 12, e.y - 36);
+              ctx.lineTo(e.x + i * 16, e.y);
+              ctx.stroke();
+            }
+          } else if (e.type === 'splash') {
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * (1.05 - alpha * 0.35), 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(251, 146, 60, 0.52)';
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * (1.15 - alpha * 0.2), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * (1.3 - alpha * 0.45), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        for (const ft of floatingTexts) {
+          if (!ft || typeof ft.life !== 'number' || !ft.maxLife) continue;
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.font = '900 13px Cairo, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+
+      function drawPlacementPreview() {
+        if (!ctx || !hoverWorld || selectedHandIndex < 0) return;
+        const id = playerHand[selectedHandIndex];
+        const c = CARDS[id];
+        if (!c) return;
+        const sx = canvas.width / WORLD_W;
+        const sy = canvas.height / WORLD_H;
+        ctx.save();
+        ctx.scale(sx, sy);
+        const r = c.type === 'building' ? c.range : (c.radius || 44);
+        ctx.strokeStyle = c.type === 'spell' ? '#facc15' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hoverWorld.x, hoverWorld.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 10. Immediate pre-init button binding & event delegation
+      // ============================================================
+      const TIPS = ['استخدم التعاويذ للتخلص من تجمعات الأعداء.', 'ضع العملاق في المقدمة وخلفه رماة يحمونهم بجسمه.', 'لا تضرب الطيران بجنود القتال القريب، استخدم الرماة أو السحرة.', 'برج القوس يضرب برج الخصم من بعيد، فاحمه جيداً.', 'لا تصرف كل الإكسير مرة واحدة، اترك شيئاً للدفاع.'];
+      let loading = false;
+      function showLoading(title, done) {
+        if (loading) return;
+        loading = true;
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 30%,#312e81,#070b14 75%)';
+        const pics = ['knight', 'firedragon', 'wizard', 'giant', 'edragon', 'pekka'].map((id) => `<div style="width:76px;height:76px;font-size:40px;border-radius:18px;background:#0f172a;border:2px solid #f59e0b;padding:8px;animation:bob 1.2s ${Math.random()}s ease-in-out infinite alternate">${CARDS[id].svg.replace('<svg', '<svg width="100%" height="100%"')}</div>`).join('');
+        box.innerHTML = `<style>@keyframes bob{to{transform:translateY(-10px)}}@keyframes fill{to{width:100%}}</style>
+          <div style="font-size:30px;font-weight:900;color:#fcd34d">⚔️ معركة الأبراج 🏰</div>
+          <div style="display:grid;grid-template-columns:repeat(3,76px);gap:14px">${pics}</div>
+          <div style="font-size:13px;color:#cbd5e1;max-width:320px">نصيحة: ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>
+          <div style="font-weight:900">${title}</div>
+          <div style="width:min(320px,85vw);height:14px;border-radius:9px;background:#1e293b;overflow:hidden"><div style="height:100%;width:0;background:linear-gradient(90deg,#f59e0b,#fde047);animation:fill 2.8s linear forwards"></div></div>`;
+        document.body.appendChild(box);
+        setTimeout(() => { loading = false; box.remove(); done(); }, 2900);
+      }
+
+      function handleAction(action, target) {
+        if (action === 'start-game') {
+          showLoading('البحث عن خصم...', startMatch);
+        } else if (action === 'show-league') {
+          showModal('league');
+        } else if (action === 'show-shop') {
+          showModal('shop');
+        } else if (action === 'close-modal') {
+          document.getElementById('modalBox').style.display = 'none';
+        } else if (action.startsWith('buy-')) {
+          const id = action.slice(4);
+          if (isLocked(id) && league.gems >= 100) { league.gems -= 100; league.owned.push(id); saveLeague(); }
+          showModal('shop');
+        } else if (action === 'open-deck') {
+          setScreen('deck');
+        } else if (action === 'open-menu') {
+          gameState = 'menu';
+          setScreen('menu');
+        } else if (action === 'save-deck') {
+          activeDeck = [...draftDeck];
+          safeStorageSet(DECK_STORAGE_KEY, JSON.stringify(activeDeck));
+          renderStartDeckPreview();
+          const msg = document.getElementById('deckValidationMsg');
+          if (msg) msg.textContent = 'تم حفظ التشكيلة';
+        } else if (action === 'save-and-play') {
+          activeDeck = [...draftDeck];
+          safeStorageSet(DECK_STORAGE_KEY, JSON.stringify(activeDeck));
+          renderStartDeckPreview();
+          showLoading('البحث عن خصم...', startMatch);
+        } else if (action === 'toggle-speed') {
+          speedMult = speedMult === 1 ? 2 : 1;
+          if (target) target.textContent = `${speedMult}x`;
+        } else if (action === 'toggle-ai') {
+          const panel = document.getElementById('aiPanel');
+          if (panel) panel.classList.toggle('hidden');
+        } else if (action === 'toggle-mute') {
+          const next = !SoundFX.isMuted();
+          SoundFX.setMuted(next);
+          if (target) target.textContent = next ? '🔇' : '🔊';
+        } else if (action === 'dismiss-error') {
+          const banner = document.getElementById('errorBanner');
+          if (banner) banner.classList.add('hidden');
+        }
+      }
+
+      function bindAllButtonsImmediately() {
+        document.addEventListener('click', (e) => {
+          const target = e.target && e.target.closest ? e.target.closest('button') : null;
+          if (!target) return;
+
+          const action = target.getAttribute('data-action');
+          if (action) {
+            handleAction(action, target);
+            return;
+          }
+
+          const diff = target.getAttribute('data-diff');
+          if (diff && DIFF_CONFIG[diff]) {
+            difficulty = diff;
+            syncDifficultyUI();
+            return;
+          }
+
+          const lvl = target.getAttribute('data-lvl');
+          if (lvl) {
+            towerLevel = Math.max(1, Math.min(5, Number(lvl) || 3));
+            syncTowerLevelUI();
+            return;
+          }
+
+          const preset = target.getAttribute('data-preset');
+          if (preset && PRESETS[preset]) {
+            draftDeck = [...PRESETS[preset]];
+            renderDeckEditor();
+            return;
+          }
+
+          const deckSlot = target.getAttribute('data-deck-slot');
+          if (deckSlot !== null) {
+            selectedSlotToReplace = Number(deckSlot) || 0;
+            renderDeckEditor();
+            return;
+          }
+
+          const poolCard = target.getAttribute('data-pool-card');
+          if (poolCard && CARDS[poolCard]) {
+            if (!draftDeck.includes(poolCard) && !isLocked(poolCard)) {
+              draftDeck[selectedSlotToReplace] = poolCard;
+              selectedSlotToReplace = (selectedSlotToReplace + 1) % 8;
+              renderDeckEditor();
+            }
+            return;
+          }
+
+          const handIdx = target.getAttribute('data-hand-index');
+          if (handIdx !== null) {
+            const idx = Number(handIdx);
+            const id = playerHand[idx];
+            const c = CARDS[id];
+            if (!c) return;
+            if (playerElixir < c.cost) {
+              addFloatingText(WORLD_W * 0.5, WORLD_H - 90, 'إكسير غير كافٍ', '#f472b6');
+              return;
+            }
+            selectedHandIndex = selectedHandIndex === idx ? -1 : idx;
+            renderHandUI();
+          }
+        });
+
+        if (canvas) {
+          const toWorld = (clientX, clientY) => {
+            const rect = canvas.getBoundingClientRect();
+            return {
+              x: ((clientX - rect.left) / Math.max(1, rect.width)) * WORLD_W,
+              y: ((clientY - rect.top) / Math.max(1, rect.height)) * WORLD_H
+            };
+          };
+
+          canvas.addEventListener('pointermove', (e) => {
+            hoverWorld = toWorld(e.clientX, e.clientY);
+          });
+          canvas.addEventListener('pointerleave', () => {
+            hoverWorld = null;
+          });
+          canvas.addEventListener('pointerdown', (e) => {
+            if (gameState !== 'playing' || selectedHandIndex < 0) return;
+            const pt = toWorld(e.clientX, e.clientY);
+            const id = playerHand[selectedHandIndex];
+            if (id) deployCard('player', id, selectedHandIndex, pt.x, pt.y);
+          });
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+      }
+
+      // ============================================================
+      // 11. Guarded RAF loop
+      // ============================================================
+      function renderFrame(now) {
+        try {
+          const currentTime = typeof now === 'number' ? now : performance.now();
+          const dt = Math.max(0, Math.min(0.05, (currentTime - lastFrameTime) / 1000));
+          lastFrameTime = currentTime;
+
+          if (gameState === 'playing') {
+            updateSimulation(dt);
+          }
+
+          if (ctx && screenState === 'battle') {
+            ctx.save();
+            if (screenShake > 0.2) {
+              ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+              screenShake *= 0.86;
+            } else {
+              screenShake = 0;
+            }
+            drawArena();
+            drawTowers();
+            drawBuildings();
+            drawUnits();
+            drawProjectiles();
+            drawEffects();
+            drawPlacementPreview();
+            ctx.restore();
+            updateCardAffordabilityUI();
+          }
+        } catch (err) {
+          showErrorBanner('خطأ في حلقة الرسم: ' + (err && err.message ? err.message : err));
+        }
+        requestAnimationFrame(renderFrame);
+      }
+
+      showLoading('جاري تحميل اللعبة...', () => {});
+      document.getElementById('boot').remove();
+      bindAllButtonsImmediately();
+      syncDifficultyUI();
+      syncTowerLevelUI();
+      renderStartDeckPreview();
+      setScreen('menu');
+      resizeCanvas();
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>
